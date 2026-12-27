@@ -13,3 +13,23 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Android y herramientas
+build/
+.kotlin/
+.idea/
+*.apk
+*.aab
+*.hprof
+
+# Claves de firma
+*.jks
+*.keystore
+keystore.properties
+
+# Documentos solo en local (ADR 0019)
+docs/
+
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
