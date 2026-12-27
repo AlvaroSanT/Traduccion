@@ -6,7 +6,7 @@ App Android para apuntar palabras de otro idioma, traducirlas y aprenderlas juga
 1. Una issue, una rama, una PR.
 2. Lee la historia y los documentos que enlaza antes de escribir código.
 3. Si falta una decisión técnica, tómala y explícala en la PR. Si falta una de producto, o dos documentos se contradicen sobre qué hace la app, para y pregunta.
-4. Si añades una dependencia, cambias una versión o modificas la arquitectura o un patrón, la PR lleva un aviso destacado (`> [!CAUTION]`) y ⚠️ en el título, después de la clave.
+4. Si añades una dependencia, cambias una versión o modificas la arquitectura o un patrón, la PR lleva un aviso destacado (`> [!CAUTION]`). Si cambia la arquitectura o un patrón, además lleva ⚠️ en el título, después de la clave.
 5. Si la PR cambia algo descrito en `docs/`, su descripción incluye "Documentos por actualizar" con el texto nuevo (si no hay cambios, lo dice). Si cambia la arquitectura, incluye también su ADR.
 6. No desactives tests, reglas de lint ni el test de arquitectura para que pase algo.
 
