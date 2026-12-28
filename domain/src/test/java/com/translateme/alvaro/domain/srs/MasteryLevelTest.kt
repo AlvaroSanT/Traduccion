@@ -8,11 +8,12 @@ class MasteryLevelTest {
     private fun level(
         fsrsState: FsrsState,
         stability: Double,
-    ) = SrsState.new(Instant.EPOCH).copy(fsrsState = fsrsState, stability = stability).masteryLevel
+        config: SrsConfig = SrsConfig(),
+    ) = SrsState.new(Instant.EPOCH).copy(fsrsState = fsrsState, stability = stability).masteryLevel(config)
 
     @Test
     fun `una palabra sin repasos es Nueva`() {
-        assertEquals(MasteryLevel.NEW, SrsState.new(Instant.EPOCH).masteryLevel)
+        assertEquals(MasteryLevel.NEW, SrsState.new(Instant.EPOCH).masteryLevel(SrsConfig()))
     }
 
     @Test
@@ -28,5 +29,12 @@ class MasteryLevelTest {
         assertEquals(MasteryLevel.REVIEW, level(FsrsState.REVIEW, stability = 20.9))
         assertEquals(MasteryLevel.MASTERED, level(FsrsState.REVIEW, stability = 21.0))
         assertEquals(MasteryLevel.MASTERED, level(FsrsState.REVIEW, stability = 28.7656))
+    }
+
+    @Test
+    fun `el umbral de Dominada sale de la configuración`() {
+        val config = SrsConfig(masteredStabilityDays = 30.0)
+        assertEquals(MasteryLevel.REVIEW, level(FsrsState.REVIEW, stability = 25.0, config = config))
+        assertEquals(MasteryLevel.MASTERED, level(FsrsState.REVIEW, stability = 30.0, config = config))
     }
 }
