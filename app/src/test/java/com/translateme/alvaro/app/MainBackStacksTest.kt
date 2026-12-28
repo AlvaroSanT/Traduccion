@@ -1,0 +1,87 @@
+package com.translateme.alvaro.app
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.navigation3.runtime.NavBackStack
+import com.translateme.alvaro.domain.game.GameMode
+import com.translateme.alvaro.ui.navigation.HomeKey
+import com.translateme.alvaro.ui.navigation.PracticeKey
+import com.translateme.alvaro.ui.navigation.ProfileKey
+import com.translateme.alvaro.ui.navigation.TopLevelKey
+import com.translateme.alvaro.ui.navigation.VocabularyKey
+import com.translateme.alvaro.ui.navigation.topLevelKeys
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MainBackStacksTest {
+    private val backStacks =
+        MainBackStacks(
+            stacks = topLevelKeys.associateWith { NavBackStack(it) },
+            selectedState = mutableStateOf(VocabularyKey),
+        )
+
+    @Test
+    fun `los destinos van en el orden del mapa de navegacion`() =
+        assertEquals(listOf(HomeKey, VocabularyKey, PracticeKey, ProfileKey), topLevelKeys)
+
+    @Test
+    fun `atras quita la ultima clave de la pila actual`() {
+        backStacks.select(ProfileKey)
+        backStacks.open(SettingsKey)
+
+        backStacks.goBack()
+
+        assertEquals(ProfileKey, backStacks.visibleKey)
+    }
+
+    @Test
+    fun `atras en la raiz de otro destino vuelve a Vocabulario`() {
+        listOf<TopLevelKey>(HomeKey, PracticeKey, ProfileKey).forEach { destination ->
+            backStacks.select(destination)
+
+            backStacks.goBack()
+
+            assertEquals(VocabularyKey, backStacks.selected)
+        }
+    }
+
+    @Test
+    fun `cambiar de destino conserva la pila del anterior`() {
+        backStacks.select(ProfileKey)
+        backStacks.open(SettingsKey)
+
+        backStacks.select(HomeKey)
+        backStacks.select(ProfileKey)
+
+        assertEquals(SettingsKey, backStacks.visibleKey)
+    }
+
+    @Test
+    fun `cambiar de destino cierra el formulario de palabra`() {
+        backStacks.open(WordFormKey())
+
+        backStacks.select(HomeKey)
+        backStacks.select(VocabularyKey)
+
+        assertEquals(VocabularyKey, backStacks.visibleKey)
+    }
+
+    @Test
+    fun `volver a tocar el destino actual no cierra el formulario`() {
+        backStacks.open(WordFormKey())
+
+        backStacks.select(VocabularyKey)
+
+        assertEquals(WordFormKey(), backStacks.visibleKey)
+    }
+
+    @Test
+    fun `la navegacion principal se ve en los destinos y en el formulario`() =
+        (topLevelKeys + WordFormKey()).forEach { assertTrue("$it", it.showsMainNavigation) }
+
+    @Test
+    fun `la navegacion principal no se ve en la partida, Ajustes, Licencias ni el idioma`() =
+        listOf(GameKey(GameMode.SURVIVAL), SettingsKey, LicensesKey, LanguagePickerKey(isFirstTime = false))
+            .forEach { assertFalse("$it", it.showsMainNavigation) }
+}
