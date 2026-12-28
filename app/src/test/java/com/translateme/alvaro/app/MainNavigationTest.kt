@@ -74,6 +74,33 @@ class MainNavigationTest {
     fun `en una tablet en horizontal la navegacion es un rail`() = assertRail()
 
     @Test
+    @Config(qualifiers = SHORT)
+    fun `en un movil en horizontal los destinos se reparten por todo el alto`() {
+        settle()
+        val gaps = verticalGaps()
+
+        assertTrue("Los huecos son iguales: $gaps", gaps.max() - gaps.min() <= 2)
+    }
+
+    @Test
+    @Config(qualifiers = SHORT, fontScale = 2f)
+    fun `en un movil en horizontal con la fuente al 200 los destinos caben sin pisarse`() {
+        settle()
+        val gaps = verticalGaps()
+
+        assertTrue("Huecos: $gaps", gaps.all { it >= 0 })
+        assertTouchTargets(itemBounds())
+    }
+
+    @Test
+    @Config(qualifiers = MEDIUM)
+    fun `en una tablet en vertical los destinos van juntos y centrados`() = assertCenteredRail()
+
+    @Test
+    @Config(qualifiers = EXPANDED)
+    fun `en una tablet en horizontal los destinos van juntos y centrados`() = assertCenteredRail()
+
+    @Test
     fun `atras vuelve a Vocabulario y despues sale de la app`() {
         listOf("Home", "Practice", "Profile").forEach { destination ->
             tap(destination)
@@ -166,6 +193,21 @@ class MainNavigationTest {
         assertTrue("A la izquierda", items.all { it.right < rootSize().width / 4 })
         assertTrue("Dentro de la ventana", items.all { it.bottom <= rootSize().height })
         assertTouchTargets(items)
+    }
+
+    private fun assertCenteredRail() {
+        settle()
+        val gaps = verticalGaps()
+
+        assertEquals("Mismo hueco arriba que abajo: $gaps", gaps.first(), gaps.last(), 2f)
+        assertTrue("Juntos: $gaps", gaps.drop(1).dropLast(1).all { it < 24 })
+    }
+
+    /** Lo que queda libre encima del primer destino, entre ellos y debajo del último. */
+    private fun verticalGaps(): List<Float> {
+        val items = itemBounds()
+        val edges = listOf(0f) + items.flatMap { listOf(it.top, it.bottom) } + rootSize().height.toFloat()
+        return edges.chunked(2) { (start, end) -> end - start }
     }
 
     /** Las ventanas de prueba son `mdpi`: un píxel es un dp. */
