@@ -10,7 +10,7 @@ kotlin = "2.4.21"
 kotlinxSerialization = "1.11.0"
 ksp = "2.3.13"
 ktlint = "1.8.0"
-ktlintGradle = "14.2.0"
+ktlintGradle = "15.0.1"
 material3 = "1.5.0"
 
 [libraries]
