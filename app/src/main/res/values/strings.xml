@@ -20,5 +20,7 @@
     <string name="destination_practice">Practice</string>
     <string name="destination_profile">Profile</string>
 
+    <string name="detail_empty">Select a word or add a new one</string>
+
     <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
 </resources>
