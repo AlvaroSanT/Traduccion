@@ -1,0 +1,8 @@
+<resources>
+    <string name="destination_home">Inicio</string>
+    <string name="destination_vocabulary">Vocabulario</string>
+    <string name="destination_practice">Práctica</string>
+    <string name="destination_profile">Perfil</string>
+
+    <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
+</resources>

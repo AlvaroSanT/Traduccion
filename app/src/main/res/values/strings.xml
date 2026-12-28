@@ -1,3 +1,10 @@
 <resources>
-    <string name="app_name">TranslateMe</string>
+    <string name="app_name" translatable="false">TranslateMe</string>
+
+    <string name="destination_home">Home</string>
+    <string name="destination_vocabulary">Vocabulary</string>
+    <string name="destination_practice">Practice</string>
+    <string name="destination_profile">Profile</string>
+
+    <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
 </resources>
