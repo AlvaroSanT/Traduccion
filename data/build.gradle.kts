@@ -41,10 +41,10 @@ ktlint {
 }
 
 // Los tests se ejecutan en el ordenador, que necesita su propia librería nativa de SQLite y no la de Android.
+val desktopSqlite = libs.androidx.sqlite.bundled.jvm
 configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
     resolutionStrategy.dependencySubstitution {
-        substitute(module("androidx.sqlite:sqlite-bundled-android"))
-            .using(module(libs.androidx.sqlite.bundled.jvm.get().toString()))
+        substitute(module("androidx.sqlite:sqlite-bundled-android")).using(module(desktopSqlite.get().toString()))
     }
 }
 
