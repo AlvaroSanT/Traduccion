@@ -5,7 +5,7 @@ agp = "9.5.3"
 composeBom = "2026.12.00"
 hilt = "2.61"
 junit = "4.13.2"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # Fijada en US-01; la usará la primera historia que serialice.
 kotlinxSerialization = "1.11.0"
 ksp = "2.3.13"
