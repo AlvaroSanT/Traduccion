@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.navigation.HomeKey
 import com.translateme.alvaro.ui.navigation.PracticeKey
@@ -94,12 +93,12 @@ private fun TopLevelKey.iconRes(isSelected: Boolean): Int =
 
 @ScreenPreviews
 @Composable
-private fun AppScaffoldPreview() =
+private fun AppScaffoldScreenPreview() =
     AppTheme {
         AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {}
     }
 
-@Preview(name = "Sin navegación")
+@ComponentPreviews
 @Composable
 private fun AppScaffoldHiddenPreview() =
     AppTheme {

@@ -1,3 +1,6 @@
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,6 +8,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -43,7 +47,10 @@ android {
     }
 
     testOptions {
-        unitTests.isIncludeAndroidResources = true
+        unitTests {
+            isIncludeAndroidResources = true
+            all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
+        }
     }
 
     lint {
@@ -66,6 +73,25 @@ tasks.withType<Test>().configureEach {
         .files(fileTree("src/main/res") { include("values*/*.xml") })
         .withPropertyName("recursosDelTema")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Sin esto, la CI diría qué test falla, pero no qué captura ha cambiado.
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
+}
+
+// Una captura por cada preview. Los tests las comparan (gradle.properties) y
+// recordRoborazziDebug guarda las nuevas referencias.
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
+    compare {
+        outputDir.set(layout.buildDirectory.dir("outputs/roborazzi"))
+    }
+    @OptIn(ExperimentalRoborazziApi::class)
+    generateComposePreviewRobolectricTests {
+        enable.set(true)
+        packages.set(listOf("com.translateme.alvaro"))
+        includePrivatePreviews.set(true)
+        // Lo mismo que src/test/resources/robolectric.properties: el plugin pone otros valores si faltan.
+        robolectricConfig.set(mapOf("sdk" to "[35]", "qualifiers" to "\"w411dp-h891dp-hdpi\""))
+    }
 }
 
 ktlint {
@@ -79,10 +105,9 @@ dependencies {
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.navigation.suite)
-    implementation(libs.androidx.compose.ui.tooling.preview)
-    debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
@@ -93,6 +118,13 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi.compose.preview.scanner.support)
+    testImplementation(libs.composable.preview.scanner)
 }

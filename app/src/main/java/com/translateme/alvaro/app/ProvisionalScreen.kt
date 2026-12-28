@@ -7,14 +7,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import com.translateme.alvaro.ui.components.AppSnackbarHost
+import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.labelRes
 import com.translateme.alvaro.ui.navigation.TopLevelKey
+import com.translateme.alvaro.ui.navigation.VocabularyKey
+import com.translateme.alvaro.ui.theme.AppTheme
 
 /** Ocupa el sitio de cada destino hasta que llega su pantalla. */
 @Composable
@@ -31,4 +35,10 @@ fun ProvisionalScreen(
             Text(name)
         }
     }
+}
+
+@ScreenPreviews
+@Composable
+private fun ProvisionalScreenPreview() {
+    AppTheme { ProvisionalScreen(VocabularyKey, remember { SnackbarHostState() }) }
 }
