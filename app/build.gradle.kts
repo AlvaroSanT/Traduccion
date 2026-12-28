@@ -56,6 +56,11 @@ tasks.withType<Test>().configureEach {
         .files(fileTree("src") { include("main/**/*.kt", "debug/**/*.kt", "release/**/*.kt") })
         .withPropertyName("fuentesDeArquitectura")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // El test del arranque lee los colores y el tema de la ventana.
+    inputs
+        .files(fileTree("src/main/res") { include("values*/*.xml") })
+        .withPropertyName("recursosDelTema")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 ktlint {
