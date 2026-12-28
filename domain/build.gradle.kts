@@ -26,3 +26,7 @@ lint {
 ktlint {
     version.set(libs.versions.ktlint)
 }
+
+dependencies {
+    testImplementation(libs.junit)
+}
