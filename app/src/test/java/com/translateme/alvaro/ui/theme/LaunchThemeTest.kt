@@ -35,6 +35,19 @@ class LaunchThemeTest {
         )
     }
 
+    @Test
+    fun `las barras arrancan transparentes y con los iconos de cada tema`() {
+        val day = entries("values", "item")
+        val night = entries("values-night", "item")
+
+        assertEquals("@android:color/transparent", day["android:statusBarColor"])
+        assertEquals("@android:color/transparent", day["android:navigationBarColor"])
+        listOf("android:windowLightStatusBar", "android:windowLightNavigationBar").forEach {
+            assertEquals(it, "true", day[it])
+            assertEquals(it, "false", night[it])
+        }
+    }
+
     private fun Color.hex() = "#%06X".format(toArgb() and 0xFFFFFF)
 
     private fun entries(

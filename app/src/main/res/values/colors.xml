@@ -1,0 +1,4 @@
+<resources>
+    <!-- El mismo valor que `surface` en ui/theme/Color.kt. -->
+    <color name="surface">#F4F7FF</color>
+</resources>
