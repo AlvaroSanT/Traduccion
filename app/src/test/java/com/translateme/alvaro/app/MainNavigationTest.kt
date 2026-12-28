@@ -79,7 +79,9 @@ class MainNavigationTest {
         settle()
         val gaps = verticalGaps()
 
-        assertTrue("Los huecos son iguales: $gaps", gaps.max() - gaps.min() <= 2)
+        // Los bordes llevan además los 4 dp de margen del rail de Material.
+        assertTrue("Los huecos son casi iguales: $gaps", gaps.max() - gaps.min() <= 5)
+        assertEquals("Mismo hueco arriba que abajo: $gaps", gaps.first(), gaps.last(), 2f)
     }
 
     @Test
