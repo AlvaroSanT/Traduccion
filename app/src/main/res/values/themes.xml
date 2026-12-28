@@ -1,3 +1,15 @@
-<resources>
-    <style name="Theme.TranslateMe" parent="android:Theme.Material.Light.NoActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Lo que cambia de noche, además de los colores. -->
+    <style name="Base.Theme.TranslateMe" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
+    </style>
+
+    <!-- Lo que se ve antes del primer fotograma: igual que el tema de Compose. -->
+    <style name="Theme.TranslateMe" parent="Base.Theme.TranslateMe">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/surface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>
