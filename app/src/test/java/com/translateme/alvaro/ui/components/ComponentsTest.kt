@@ -37,9 +37,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Comportamiento, TalkBack y medidas de los componentes compartidos. Su aspecto lo comparan las capturas. */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "+es-rES")
 class ComponentsTest {
     @get:Rule
     val compose = createComposeRule()
@@ -148,7 +150,10 @@ class ComponentsTest {
     @Test
     fun `el estado vacio ensena su accion y avisa al tocarla`() {
         show {
-            EmptyState(R.drawable.ic_search, text = "Ninguna palabra coincide", actionText = "Quitar filtros", onActionClick = { events += "Quitar" })
+            EmptyState(R.drawable.ic_search, text = "Ninguna palabra coincide", actionText = "Quitar filtros", onActionClick = {
+                events +=
+                    "Quitar"
+            })
         }
 
         compose.onNodeWithText("Ninguna palabra coincide").assertIsDisplayed()
@@ -205,5 +210,4 @@ class ComponentsTest {
     private fun isHeading() = SemanticsMatcher("es un título") { it.config.getOrNull(SemanticsProperties.Heading) != null }
 
     private fun show(content: @Composable () -> Unit) = compose.setContent { AppTheme { Column { content() } } }
-
 }

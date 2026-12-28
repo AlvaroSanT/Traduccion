@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -28,7 +29,7 @@ import sergio.sastre.composable.preview.scanner.core.preview.ComposablePreview
 
 /** Recorre las previews de los componentes con la fuente al 200 %. La ventana es alta para que quepan todos sus estados. */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w360dp-h3000dp-hdpi")
+@Config(qualifiers = "es-rES-w360dp-h3000dp-hdpi")
 class LargeFontTest {
     @get:Rule
     val compose = createComposeRule()
@@ -53,23 +54,28 @@ class LargeFontTest {
         }
 
         previews.forEach { preview ->
-            current = preview
+            Snapshot.withMutableSnapshot { current = preview }
             compose.mainClock.advanceTimeBy(1_000)
-            val texts = compose.onAllNodes(HAS_TEXT_LAYOUT, useUnmergedTree = true).fetchSemanticsNodes()
+            val nodes = compose.onAllNodes(HAS_TEXT_LAYOUT, useUnmergedTree = true).fetchSemanticsNodes()
+            nodes.forEach { assertFalse("Se corta en ${preview.methodName}: ${it.text()}", it.layout().isCut()) }
 
-            texts.forEach { node ->
-                val name = "${preview.methodName}: ${node.layout().layoutInput.text}"
-                assertFalse("Se corta $name", node.layout().hasVisualOverflow)
-                assertEquals("Se sale $name", node.size.toSize(), node.boundsInRoot.size)
-            }
+            // El nodo de un campo abarca también su etiqueta y sus iconos.
+            val texts = nodes.filter { SemanticsActions.SetText !in it.config }
             texts.forEachIndexed { index, node ->
+                assertEquals("Se sale en ${preview.methodName}: ${node.text()}", node.size.toSize(), node.boundsInRoot.size)
                 texts.drop(index + 1).forEach { other ->
                     val overlap = node.boundsInRoot.overlaps(other.boundsInRoot)
-                    assertFalse("Se solapan en ${preview.methodName}: ${node.layout().layoutInput.text}", overlap)
+                    assertFalse("Se solapan en ${preview.methodName}: ${node.text()} y ${other.text()}", overlap)
                 }
             }
         }
     }
+
+    /** `didOverflowWidth` no sirve: compara con el ancho disponible, no con el que ocupa el texto. */
+    private fun TextLayoutResult.isCut() =
+        didOverflowHeight || (0 until lineCount).any { isLineEllipsized(it) || getLineRight(it) - getLineLeft(it) > size.width + ROUNDING }
+
+    private fun SemanticsNode.text() = layout().layoutInput.text
 
     private fun SemanticsNode.layout(): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
@@ -78,6 +84,9 @@ class LargeFontTest {
     }
 
     private companion object {
+        /** El borde de cada línea se redondea por los dos lados. */
+        const val ROUNDING = 2
+
         val HAS_TEXT_LAYOUT = SemanticsMatcher("tiene texto") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }
     }
 }

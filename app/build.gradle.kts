@@ -89,7 +89,7 @@ roborazzi {
         packages.set(listOf("com.translateme.alvaro"))
         includePrivatePreviews.set(true)
         // Lo mismo que src/test/resources/robolectric.properties: el plugin pone otros valores si faltan.
-        robolectricConfig.set(mapOf("sdk" to "[35]", "qualifiers" to "\"es-rES-w411dp-h891dp-hdpi\""))
+        robolectricConfig.set(mapOf("sdk" to "[35]", "qualifiers" to "\"w411dp-h891dp-hdpi\""))
     }
 }
 

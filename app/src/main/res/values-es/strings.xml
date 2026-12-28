@@ -1,0 +1,15 @@
+<resources>
+    <string name="retry">Reintentar</string>
+    <string name="clear_search">Borrar búsqueda</string>
+
+    <string name="mastery_new">Nueva</string>
+    <string name="mastery_learning">Aprendiendo</string>
+    <string name="mastery_review">En repaso</string>
+    <string name="mastery_mastered">Dominada</string>
+
+    <string name="part_of_speech_noun">Sustantivo</string>
+    <string name="part_of_speech_verb">Verbo</string>
+    <string name="part_of_speech_adjective">Adjetivo</string>
+    <string name="part_of_speech_adverb">Adverbio</string>
+    <string name="part_of_speech_other">Otro</string>
+</resources>
