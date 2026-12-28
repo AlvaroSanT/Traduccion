@@ -1,0 +1,78 @@
+package com.translateme.alvaro.data.local
+
+import androidx.room3.Dao
+import androidx.room3.Insert
+import androidx.room3.Query
+import kotlinx.coroutines.flow.Flow
+
+// Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas.
+
+@Dao
+internal interface UserDao {
+    @Insert
+    suspend fun insert(user: UserEntity)
+
+    /** Borra en cascada sus idiomas, palabras, repasos y estado de sincronización. */
+    @Query("DELETE FROM users WHERE id = :userId")
+    suspend fun delete(userId: String)
+}
+
+@Dao
+internal interface StudyLanguageDao {
+    @Insert
+    suspend fun insert(language: StudyLanguageEntity)
+
+    @Query("SELECT * FROM study_languages WHERE userId = :userId")
+    fun observeAll(userId: String): Flow<List<StudyLanguageEntity>>
+}
+
+@Dao
+internal interface WordDao {
+    @Insert
+    suspend fun insert(word: WordEntity)
+
+    @Query(
+        "SELECT * FROM words WHERE userId = :userId AND languageCode = :languageCode " +
+            "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
+    )
+    fun observeAll(
+        userId: String,
+        languageCode: String,
+    ): Flow<List<WordEntity>>
+
+    @Query(
+        "SELECT * FROM words WHERE userId = :userId AND id = :id " +
+            "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
+    )
+    suspend fun get(
+        userId: String,
+        id: String,
+    ): WordEntity?
+}
+
+@Dao
+internal interface ReviewLogDao {
+    @Insert
+    suspend fun insert(reviewLog: ReviewLogEntity)
+
+    /** Los repasos de una palabra no borrada, en el orden en que se aplican al SRS. */
+    @Query(
+        "SELECT review_logs.* FROM review_logs JOIN words ON words.id = review_logs.wordId " +
+            "WHERE words.userId = :userId AND words.id = :wordId " +
+            "AND words.deletedAt IS NULL AND words.pendingDeletionAt IS NULL " +
+            "ORDER BY review_logs.reviewedAt, review_logs.id",
+    )
+    suspend fun getForWord(
+        userId: String,
+        wordId: String,
+    ): List<ReviewLogEntity>
+}
+
+@Dao
+internal interface SyncStateDao {
+    @Insert
+    suspend fun insert(syncState: SyncStateEntity)
+
+    @Query("SELECT * FROM sync_state WHERE userId = :userId")
+    suspend fun get(userId: String): SyncStateEntity?
+}
