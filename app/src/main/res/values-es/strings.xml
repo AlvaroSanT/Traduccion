@@ -12,4 +12,11 @@
     <string name="part_of_speech_adjective">Adjetivo</string>
     <string name="part_of_speech_adverb">Adverbio</string>
     <string name="part_of_speech_other">Otro</string>
+
+    <string name="destination_home">Inicio</string>
+    <string name="destination_vocabulary">Vocabulario</string>
+    <string name="destination_practice">Práctica</string>
+    <string name="destination_profile">Perfil</string>
+
+    <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
 </resources>

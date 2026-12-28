@@ -14,4 +14,11 @@
     <string name="part_of_speech_adjective">Adjective</string>
     <string name="part_of_speech_adverb">Adverb</string>
     <string name="part_of_speech_other">Other</string>
+
+    <string name="destination_home">Home</string>
+    <string name="destination_vocabulary">Vocabulary</string>
+    <string name="destination_practice">Practice</string>
+    <string name="destination_profile">Profile</string>
+
+    <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
 </resources>
