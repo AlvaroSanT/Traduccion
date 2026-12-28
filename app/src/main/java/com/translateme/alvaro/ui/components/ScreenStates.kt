@@ -30,7 +30,7 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 
 private val MessageMaxWidth = 280.dp
 
-/** Icono, texto y acción opcional. Ocupa lo que mide: quien lo usa lo centra y le da scroll. */
+/** Icono, texto y acción opcional. Ocupa lo que mide: quien lo usa lo centra y le da scroll, como hace [FullScreen]. */
 @Composable
 fun EmptyState(
     @DrawableRes icon: Int,
@@ -82,8 +82,8 @@ fun FullScreenError(
 
 /** Contenido centrado que pasa a tener scroll si no cabe. */
 @Composable
-private fun FullScreen(
-    modifier: Modifier,
+fun FullScreen(
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val spacing = LocalAppSpacing.current

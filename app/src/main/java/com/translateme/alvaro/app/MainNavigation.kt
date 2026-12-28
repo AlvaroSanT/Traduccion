@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
@@ -14,7 +15,12 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.R
+import com.translateme.alvaro.feature.home.HomeRoute
+import com.translateme.alvaro.feature.profile.ProfileRoute
 import com.translateme.alvaro.ui.components.AppScaffold
+import com.translateme.alvaro.ui.components.labelRes
+import com.translateme.alvaro.ui.navigation.HomeKey
+import com.translateme.alvaro.ui.navigation.ProfileKey
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
 import kotlinx.coroutines.flow.first
@@ -24,7 +30,7 @@ import kotlinx.coroutines.flow.first
 fun MainNavigation(
     userMessages: UserMessages,
     backStacks: MainBackStacks = rememberMainBackStacks(),
-    entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = ::mainEntry,
+    entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state -> mainEntry(key, state, backStacks::open) },
 ) {
     // Cada pantalla pone su SnackbarHost, pero el estado es común: el aviso sale en la que se ve.
     val snackbarHostState = remember { SnackbarHostState() }
@@ -89,12 +95,16 @@ private fun UserMessage.text(resources: Resources): String =
         UserMessage.GameInterrupted -> resources.getString(R.string.message_game_interrupted)
     }
 
-/** Las claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. */
+/** Las demás claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. */
 private fun mainEntry(
     key: NavKey,
     snackbarHostState: SnackbarHostState,
+    open: (NavKey) -> Unit,
 ): NavEntry<NavKey> =
     when (key) {
-        is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key, snackbarHostState) }
+        HomeKey -> NavEntry(key) { HomeRoute(hiltViewModel(), snackbarHostState) }
+        ProfileKey -> NavEntry(key) { ProfileRoute(hiltViewModel(), { open(SettingsKey) }, snackbarHostState) }
+        is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key.labelRes, snackbarHostState) }
+        SettingsKey -> NavEntry(key) { ProvisionalScreen(R.string.settings, snackbarHostState) }
         else -> error("Falta la pantalla de $key")
     }
