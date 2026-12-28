@@ -1,0 +1,65 @@
+package com.translateme.alvaro.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSerializable
+import androidx.compose.runtime.setValue
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
+import com.translateme.alvaro.ui.navigation.TopLevelKey
+import com.translateme.alvaro.ui.navigation.VocabularyKey
+import com.translateme.alvaro.ui.navigation.topLevelKeys
+
+/** Una pila por destino principal. La raíz de cada una es su destino y nunca se quita. */
+@Stable
+class MainBackStacks(
+    val stacks: Map<TopLevelKey, NavBackStack<NavKey>>,
+    selectedState: MutableState<TopLevelKey>,
+) {
+    var selected: TopLevelKey by selectedState
+        private set
+
+    val visibleKey: NavKey
+        get() = selectedStack.last()
+
+    private val selectedStack: NavBackStack<NavKey>
+        get() = stacks.getValue(selected)
+
+    /** Conserva la pila que se deja, salvo el formulario de palabra, que se cierra. */
+    fun select(destination: TopLevelKey) {
+        if (destination == selected) return
+        if (visibleKey is WordFormKey) removeLast()
+        selected = destination
+    }
+
+    fun open(key: NavKey) {
+        selectedStack.add(key)
+    }
+
+    /** En la raíz de Vocabulario no hace nada: ahí el sistema cierra la app. */
+    fun goBack() {
+        if (selectedStack.size > 1) removeLast() else selected = VocabularyKey
+    }
+
+    private fun removeLast() {
+        selectedStack.removeAt(selectedStack.lastIndex)
+    }
+}
+
+/** Las pilas y el destino sobreviven a la rotación y a la muerte del proceso. */
+@Composable
+fun rememberMainBackStacks(): MainBackStacks {
+    val stacks = topLevelKeys.associateWith { destination -> key(destination) { rememberNavBackStack(destination) } }
+    val selectedState =
+        rememberSerializable(serializer = MutableStateSerializer(TopLevelKey.serializer())) {
+            mutableStateOf(VocabularyKey)
+        }
+    return remember { MainBackStacks(stacks, selectedState) }
+}

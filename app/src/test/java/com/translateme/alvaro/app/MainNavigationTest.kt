@@ -139,12 +139,13 @@ class MainNavigationTest {
     fun `un aviso se ve en la pantalla visible y se confirma al cerrarse`() {
         settle()
         activity.messages.send(UserMessage.GameInterrupted)
-        settle(Duration.ofSeconds(1))
+        settle()
 
         assertNotNull(node("The game was interrupted and wasn't saved"))
         assertEquals(1, activity.messages.pending.value.size)
 
-        settle(Duration.ofSeconds(15))
+        activity.snackbarHostState.currentSnackbarData!!.dismiss()
+        settle()
 
         assertNull(node("The game was interrupted and wasn't saved"))
         assertEquals(0, activity.messages.pending.value.size)
@@ -187,7 +188,7 @@ class MainNavigationTest {
     }
 
     /** Deja terminar la composición y las animaciones. */
-    private fun settle(time: Duration = Duration.ofSeconds(2)) = shadowOf(Looper.getMainLooper()).idleFor(time)
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
 
     private fun node(text: String): SemanticsNode? =
         root().semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).find { node ->
@@ -209,6 +210,7 @@ class TestActivity : ComponentActivity() {
     val messages = UserMessages()
     lateinit var backStacks: MainBackStacks
     lateinit var listState: LazyListState
+    lateinit var snackbarHostState: SnackbarHostState
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -224,6 +226,7 @@ class TestActivity : ComponentActivity() {
         key: NavKey,
         snackbarHostState: SnackbarHostState,
     ) = NavEntry(key) {
+        this.snackbarHostState = snackbarHostState
         Text("screen $key")
         if (key == VocabularyKey) {
             listState = rememberLazyListState()
