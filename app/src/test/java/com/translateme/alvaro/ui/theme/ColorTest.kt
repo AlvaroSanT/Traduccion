@@ -106,6 +106,29 @@ class ColorTest {
     }
 
     @Test
+    fun `los roles que no usa el diseno tambien salen de la paleta`() {
+        assertEquals(LightColors.surfaceContainer, LightColors.surfaceVariant)
+        assertEquals(DarkColors.surfaceContainer, DarkColors.surfaceVariant)
+        listOf(LightColors, DarkColors).forEach { scheme ->
+            assertPalette(
+                scheme,
+                "primaryFixed" to 0xFFDCE6FF,
+                "primaryFixedDim" to 0xFFA9C1FF,
+                "onPrimaryFixed" to 0xFF0A2468,
+                "onPrimaryFixedVariant" to 0xFF0F2F85,
+                "secondaryFixed" to 0xFFBFD0FF,
+                "secondaryFixedDim" to 0xFFA9C1FF,
+                "onSecondaryFixed" to 0xFF0A2468,
+                "onSecondaryFixedVariant" to 0xFF0F2F85,
+                "tertiaryFixed" to 0xFFFFE1C2,
+                "tertiaryFixedDim" to 0xFFFFB26B,
+                "onTertiaryFixed" to 0xFF3D1D00,
+                "onTertiaryFixedVariant" to 0xFF6A3400,
+            )
+        }
+    }
+
+    @Test
     fun `los roles propios del tema claro son los del sistema de diseno`() {
         assertGameColors(LightAppColors, gameSurface = Color(0xFF143AA8))
         assertEquals(Color(0xFF1B7F4B), LightAppColors.success)
