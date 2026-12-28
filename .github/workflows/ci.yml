@@ -1,0 +1,116 @@
+name: CI
+
+# Sin filtros por carpeta: ci-ok es obligatorio y tiene que ejecutarse siempre.
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  cambios:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.cambios.outputs.android }}
+      rules: ${{ steps.cambios.outputs.rules }}
+      worker: ${{ steps.cambios.outputs.worker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: cambios
+        shell: bash # Activa pipefail: si falla git, falla el paso.
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # En una PR, HEAD es la fusión de prueba y su primer padre es la rama de destino.
+          if [[ "$EVENT" == pull_request ]]; then
+            base=HEAD^1
+          else
+            base="$BEFORE"
+          fi
+          if git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git diff --name-only --no-renames "$base" HEAD
+          else
+            git ls-files
+          fi | .github/scripts/cambios.sh | tee -a "$GITHUB_OUTPUT"
+
+  android:
+    needs: cambios
+    if: needs.cambios.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      # `test` incluye el test de arquitectura.
+      - run: ./gradlew ktlintCheck lint test assembleDebug
+
+  rules:
+    needs: cambios
+    if: needs.cambios.outputs.rules == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # El emulador de Firestore necesita Java 21.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  worker:
+    needs: cambios
+    if: needs.cambios.outputs.worker == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  # La única comprobación obligatoria. Un trabajo saltado cuenta como correcto.
+  ci-ok:
+    needs: [cambios, android, rules, worker]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          [[ "$FAILED" == false ]]
