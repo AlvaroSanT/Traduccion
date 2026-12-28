@@ -1,6 +1,20 @@
 <resources>
     <string name="app_name" translatable="false">TranslateMe</string>
 
+    <string name="retry">Retry</string>
+    <string name="clear_search">Clear search</string>
+
+    <string name="mastery_new">New</string>
+    <string name="mastery_learning">Learning</string>
+    <string name="mastery_review">In review</string>
+    <string name="mastery_mastered">Mastered</string>
+
+    <string name="part_of_speech_noun">Noun</string>
+    <string name="part_of_speech_verb">Verb</string>
+    <string name="part_of_speech_adjective">Adjective</string>
+    <string name="part_of_speech_adverb">Adverb</string>
+    <string name="part_of_speech_other">Other</string>
+
     <string name="destination_home">Home</string>
     <string name="destination_vocabulary">Vocabulary</string>
     <string name="destination_practice">Practice</string>
