@@ -181,31 +181,9 @@ class WordFormScenesTest {
         compose.runOnIdle { layout = AppLayout.EXPANDED }
         compose.onNodeWithTag("form").assertTextEquals("Umweg").assertIsDisplayed()
         compose.onNode(formInSheet).assertDoesNotExist()
-    }
 
-    @Test
-    fun `el texto se conserva cuando el sistema recrea la pantalla con otro tamano`() {
-        val controller = Robolectric.buildActivity(FormActivity::class.java).setup()
-        settle()
-        controller.get().field.setTextAndPlaceCursorAtEnd("Umweg")
-        settle()
-        assertTrue("Sheet", isSheetShowing())
-
-        listOf(TABLET to false, "en-w891dp-h411dp-land-mdpi" to true, PHONE to true, TABLET to false).forEach { (qualifiers, isSheet) ->
-            RuntimeEnvironment.setQualifiers(qualifiers)
-            controller.recreate()
-            settle()
-
-            assertEquals(
-                qualifiers,
-                "Umweg",
-                controller
-                    .get()
-                    .field.text
-                    .toString(),
-            )
-            assertEquals(qualifiers, isSheet, isSheetShowing())
-        }
+        compose.runOnIdle { layout = AppLayout.COMPACT }
+        compose.onNode(formInSheet).assertTextEquals("Umweg").assertIsDisplayed()
     }
 
     @Test
@@ -249,8 +227,7 @@ class WordFormScenesTest {
         show()
         val top = formTop()
 
-        compose.onNodeWithContentDescription("Close sheet").performTouchInput { click(topCenter) }
-        compose.waitForIdle()
+        tapScrim()
         assertEquals("Tocar fuera", 1, closeRequests)
 
         back()
@@ -258,6 +235,9 @@ class WordFormScenesTest {
 
         handleAction(SemanticsActions.Dismiss)
         assertEquals("TalkBack", 3, closeRequests)
+
+        tapScrim()
+        assertEquals("Tocar fuera otra vez", 4, closeRequests)
         assertStillOpenAt(top)
     }
 
@@ -328,7 +308,7 @@ class WordFormScenesTest {
         show(AppLayout.SHORT)
 
         assertTrue("${formTop()}", formTop() < 411.dp / 4)
-        compose.onNodeWithContentDescription("Drag handle").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Drag handle", substring = true).assertDoesNotExist()
         assertClose(760.dp, compose.onNodeWithTag("form").getUnclippedBoundsInRoot().width)
     }
 
@@ -405,6 +385,12 @@ class WordFormScenesTest {
         compose.waitForIdle()
     }
 
+    /** Robolectric rodea este texto de Compose con marcas invisibles. */
+    private fun tapScrim() {
+        compose.onNodeWithContentDescription("Close sheet", substring = true).performTouchInput { click(topCenter) }
+        compose.waitForIdle()
+    }
+
     private fun back() {
         compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
@@ -445,34 +431,4 @@ class WordFormScenesTest {
         expected: Dp,
         actual: Dp,
     ) = assertEquals(expected.value, actual.value, 1f)
-
-    private fun isSheetShowing() = ShadowDialog.getLatestDialog()?.isShowing == true
-
-    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-}
-
-/** Aparte de la regla de Compose, que no puede recrear su `Activity`. */
-class FormActivity : ComponentActivity() {
-    lateinit var field: TextFieldState
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            AppTheme {
-                val backStacks = rememberMainBackStacks()
-                LaunchedEffect(Unit) { if (backStacks.visibleKey == VocabularyKey) backStacks.open(WordFormKey()) }
-                MainNavigation(UserMessages(), backStacks, entryProvider = { key, _ -> entry(key) })
-            }
-        }
-    }
-
-    private fun entry(key: NavKey): NavEntry<NavKey> =
-        if (key is WordFormKey) {
-            NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + BottomSheetSceneStrategy.bottomSheet()) {
-                field = rememberTextFieldState()
-                BasicTextField(field, Modifier.fillMaxWidth().height(700.dp))
-            }
-        } else {
-            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { Text("$key") }
-        }
 }

@@ -16,8 +16,10 @@ import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
+import com.translateme.alvaro.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
 
 /** Las cuatro pilas principales, con su navegación y los avisos entre pantallas. */
@@ -102,3 +104,9 @@ private fun mainEntry(
         is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key, snackbarHostState) }
         else -> error("Falta la pantalla de $key")
     }
+
+@ScreenPreviews
+@Composable
+private fun MainNavigationScreenPreview() {
+    AppTheme { MainNavigation(remember { UserMessages() }) }
+}
