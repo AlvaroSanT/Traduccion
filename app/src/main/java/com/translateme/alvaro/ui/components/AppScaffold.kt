@@ -116,9 +116,9 @@ private fun AppNavigationRail(
     }
 }
 
-/** En un móvil en horizontal, los destinos ocupan todo el alto. En una tablet quedarían muy separados: van juntos, en el centro. */
+/** En horizontal, los destinos ocupan todo el alto. En una tablet en vertical quedarían muy separados: van juntos, en el centro. */
 private fun railArrangement(layout: AppLayout): Arrangement.Vertical =
-    if (layout == AppLayout.SHORT) Arrangement.SpaceEvenly else Arrangement.spacedBy(RailItemSpacing, Alignment.CenterVertically)
+    if (layout == AppLayout.MEDIUM) Arrangement.spacedBy(RailItemSpacing, Alignment.CenterVertically) else Arrangement.SpaceEvenly
 
 /** Los que ya ocupa la navegación: el contenido no los vuelve a dejar. */
 @Composable

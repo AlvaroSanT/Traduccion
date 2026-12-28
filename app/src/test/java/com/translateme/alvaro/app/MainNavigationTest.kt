@@ -75,14 +75,11 @@ class MainNavigationTest {
 
     @Test
     @Config(qualifiers = SHORT)
-    fun `en un movil en horizontal los destinos se reparten por todo el alto`() {
-        settle()
-        val gaps = verticalGaps()
+    fun `en un movil en horizontal los destinos se reparten por todo el alto`() = assertSpreadRail()
 
-        // Los bordes llevan además los 4 dp de margen del rail de Material.
-        assertTrue("Los huecos son casi iguales: $gaps", gaps.max() - gaps.min() <= 5)
-        assertEquals("Mismo hueco arriba que abajo: $gaps", gaps.first(), gaps.last(), 2f)
-    }
+    @Test
+    @Config(qualifiers = EXPANDED)
+    fun `en una tablet en horizontal los destinos se reparten por todo el alto`() = assertSpreadRail()
 
     @Test
     @Config(qualifiers = SHORT, fontScale = 2f)
@@ -97,10 +94,6 @@ class MainNavigationTest {
     @Test
     @Config(qualifiers = MEDIUM)
     fun `en una tablet en vertical los destinos van juntos y centrados`() = assertCenteredRail()
-
-    @Test
-    @Config(qualifiers = EXPANDED)
-    fun `en una tablet en horizontal los destinos van juntos y centrados`() = assertCenteredRail()
 
     @Test
     fun `atras vuelve a Vocabulario y despues sale de la app`() {
@@ -195,6 +188,15 @@ class MainNavigationTest {
         assertTrue("A la izquierda", items.all { it.right < rootSize().width / 4 })
         assertTrue("Dentro de la ventana", items.all { it.bottom <= rootSize().height })
         assertTouchTargets(items)
+    }
+
+    private fun assertSpreadRail() {
+        settle()
+        val gaps = verticalGaps()
+
+        // Los bordes llevan además los 4 dp de margen del rail de Material.
+        assertTrue("Los huecos son casi iguales: $gaps", gaps.max() - gaps.min() <= 5)
+        assertEquals("Mismo hueco arriba que abajo: $gaps", gaps.first(), gaps.last(), 2f)
     }
 
     private fun assertCenteredRail() {
