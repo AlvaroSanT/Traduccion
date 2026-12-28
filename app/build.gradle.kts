@@ -1,45 +1,68 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ktlint)
 }
 
 android {
-    namespace = "com.alvaro.traduccion"
+    namespace = "com.translateme.alvaro"
     compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
+        // 37.1 lo exige Compose 1.13.1 (ADR 0001).
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
-        applicationId = "com.alvaro.traduccion"
-        minSdk = 24
-        targetSdk = 36
+        applicationId = "com.translateme.alvaro"
+        minSdk = 26
+        targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        versionName = "0.1.0"
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
+
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    lint {
+        warningsAsErrors = true
+        // "Hay una versión más nueva" solo informa: las versiones las fija el ADR 0002
+        // y, como error, cada publicación ajena rompería la compilación.
+        informational += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
 }
 
+ktlint {
+    version.set(libs.versions.ktlint)
+}
+
 dependencies {
-    implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.material)
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
+    implementation(project(":domain"))
+    // Solo para que Hilt construya el grafo: el código de :app no importa :data.
+    implementation(project(":data"))
+
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.activity.compose)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
 }

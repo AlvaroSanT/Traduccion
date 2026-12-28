@@ -1,0 +1,5 @@
+root = true
+
+[*.{kt,kts}]
+# Los composables se nombran en PascalCase.
+ktlint_function_naming_ignore_when_annotated_with = Composable
