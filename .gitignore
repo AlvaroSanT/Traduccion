@@ -29,7 +29,3 @@ keystore.properties
 
 # Documentos solo en local (ADR 0019)
 docs/
-
-# Claude Code
-.claude/worktrees/
-.claude/settings.local.json

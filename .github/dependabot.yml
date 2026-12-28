@@ -1,10 +1,7 @@
 version: 2
+# Solo las actions: las versiones de las librerías las fija el ADR 0002.
 updates:
   - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-  - package-ecosystem: gradle
     directory: /
     schedule:
       interval: weekly
