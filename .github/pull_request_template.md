@@ -9,6 +9,10 @@
 |---|---|
 |  |  |
 
+## Capturas
+<!-- Si cambia alguna, la tabla de antes y después que escribe .github/scripts/capturas.sh con el commit ya subido -->
+Ninguna
+
 ## Qué mirar a mano
 Nada
 
