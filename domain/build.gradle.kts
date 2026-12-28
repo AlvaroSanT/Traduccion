@@ -1,6 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
+    `java-test-fixtures`
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.android.lint)
     alias(libs.plugins.ktlint)
@@ -28,5 +29,11 @@ ktlint {
 }
 
 dependencies {
+    // Los repositorios devuelven Flow.
+    api(libs.kotlinx.coroutines.core)
+
+    testFixturesApi(libs.junit)
+    testFixturesApi(libs.kotlinx.coroutines.test)
+
     testImplementation(libs.junit)
 }
