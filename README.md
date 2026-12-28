@@ -11,3 +11,5 @@ Necesitas JDK 17 y el SDK de Android con la plataforma 37.1, y la variable `ANDR
 ```bash
 ./gradlew assembleDebug
 ```
+
+`assembleDebug` genera el APK de debug.
