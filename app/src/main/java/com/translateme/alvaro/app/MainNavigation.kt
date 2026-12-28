@@ -15,8 +15,11 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.components.AppScaffold
+import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
+import com.translateme.alvaro.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
 
 /** Las cuatro pilas principales, con su navegación y los avisos entre pantallas. */
@@ -51,8 +54,10 @@ fun MainNavigation(
         isNavigationVisible = backStacks.visibleKey.showsMainNavigation,
         onSelect = backStacks::select,
     ) {
+        val layout = LocalAppLayout.current
         NavDisplay(
             entries = visibleEntries(entries, backStacks.selected),
+            sceneStrategies = remember(layout) { listOf(TwoPaneSceneStrategy(layout), BottomSheetSceneStrategy(layout)) },
             onBack = backStacks::goBack,
         )
     }
@@ -95,6 +100,13 @@ private fun mainEntry(
     snackbarHostState: SnackbarHostState,
 ): NavEntry<NavKey> =
     when (key) {
+        VocabularyKey -> NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { ProvisionalScreen(VocabularyKey, snackbarHostState) }
         is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key, snackbarHostState) }
         else -> error("Falta la pantalla de $key")
     }
+
+@ScreenPreviews
+@Composable
+private fun MainNavigationScreenPreview() {
+    AppTheme { MainNavigation(remember { UserMessages() }) }
+}
