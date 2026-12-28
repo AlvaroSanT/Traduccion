@@ -49,6 +49,15 @@ android {
     }
 }
 
+// El test de arquitectura lee el código fuente. Sin declararlo como entrada, un import
+// sin usar no cambia las clases compiladas y Gradle daría el test por ya ejecutado.
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(fileTree("src") { include("main/**/*.kt", "debug/**/*.kt", "release/**/*.kt") })
+        .withPropertyName("fuentesDeArquitectura")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 ktlint {
     version.set(libs.versions.ktlint)
 }
@@ -65,4 +74,6 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+
+    testImplementation(libs.junit)
 }
