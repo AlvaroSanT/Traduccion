@@ -8,7 +8,7 @@ junit = "4.13.2"
 kotlin = "2.4.21"
 # Fijada en US-01; la usará la primera historia que serialice.
 kotlinxSerialization = "1.11.0"
-ksp = "2.3.13"
+ksp = "2.3.16"
 ktlint = "1.8.0"
 ktlintGradle = "14.2.0"
 material3 = "1.5.0"
