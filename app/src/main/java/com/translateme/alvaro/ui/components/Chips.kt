@@ -127,7 +127,7 @@ private fun SelectableChip(
 }
 
 @get:StringRes
-private val MasteryLevel.label: Int
+internal val MasteryLevel.label: Int
     get() =
         when (this) {
             MasteryLevel.NEW -> R.string.mastery_new
@@ -137,7 +137,7 @@ private val MasteryLevel.label: Int
         }
 
 @get:StringRes
-private val PartOfSpeech.label: Int
+internal val PartOfSpeech.label: Int
     get() =
         when (this) {
             PartOfSpeech.NOUN -> R.string.part_of_speech_noun

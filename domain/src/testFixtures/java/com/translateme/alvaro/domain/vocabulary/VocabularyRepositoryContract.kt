@@ -7,6 +7,7 @@ import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -57,6 +58,23 @@ abstract class VocabularyRepositoryContract {
             repository.addWord("ana", word(id = "2", languageCode = "fr"))
 
             assertEquals(listOf(german), repository.observeWords("ana", "de").first())
+        }
+
+    @Test
+    fun `una palabra que se guarda mientras se observa la lista aparece en ella`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val first = word(id = "1")
+            val second = word(id = "2")
+            repository.addWord("ana", first)
+            val seen = mutableListOf<Set<Word>>()
+
+            repository.observeWords("ana", "de").takeWhile { it.size < 2 || !seen.add(it.toSet()) }.collect { words ->
+                seen += words.toSet()
+                repository.addWord("ana", second)
+            }
+
+            assertEquals(listOf(setOf(first), setOf(first, second)), seen)
         }
 
     @Test
