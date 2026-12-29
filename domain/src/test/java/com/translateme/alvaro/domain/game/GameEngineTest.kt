@@ -207,7 +207,12 @@ class GameEngineTest {
         val finished = state.then(ClockChecked(at(21_800))) as GameState.Finished
         assertEquals(EndReason.TIME_UP, finished.reason)
         assertEquals(listOf(GOOD, AGAIN), finished.ratings())
-        assertEquals(2, finished.answers.last().question.number)
+        assertEquals(
+            2,
+            finished.answers
+                .last()
+                .question.number,
+        )
         assertEquals(at(18_800).instant, finished.answers.last().answeredAt)
     }
 
