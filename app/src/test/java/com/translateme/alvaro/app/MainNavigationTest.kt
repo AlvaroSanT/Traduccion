@@ -173,6 +173,15 @@ class MainNavigationTest {
         assertEquals(0, activity.messages.pending.value.size)
     }
 
+    @Test
+    fun `un error inesperado se cuenta con su aviso`() {
+        settle()
+        activity.messages.send(UserMessage.UnexpectedError)
+        settle()
+
+        assertNotNull(node("Something went wrong. Try again."))
+    }
+
     private fun assertBottomBar() {
         settle()
         val items = itemBounds()

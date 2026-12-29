@@ -10,6 +10,8 @@ import javax.inject.Singleton
 /** Aviso que se genera en una pantalla y se ve en otra. Cada historia añade los suyos. */
 sealed interface UserMessage {
     data object GameInterrupted : UserMessage
+
+    data object UnexpectedError : UserMessage
 }
 
 /** Cola de avisos. Uno sigue pendiente hasta que se confirma, así que no se pierde al rotar. */

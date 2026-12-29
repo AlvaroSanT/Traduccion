@@ -1,5 +1,8 @@
 package com.translateme.alvaro.data.di
 
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.translateme.alvaro.data.common.CrashlyticsErrorReporter
+import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.IdGenerator
 import dagger.Module
 import dagger.Provides
@@ -12,4 +15,8 @@ import java.util.UUID
 object CommonModule {
     @Provides
     fun provideIdGenerator(): IdGenerator = IdGenerator { UUID.randomUUID().toString() }
+
+    @Provides
+    internal fun provideErrorReporter(crashlytics: FirebaseCrashlytics): ErrorReporter =
+        CrashlyticsErrorReporter(crashlytics::recordException)
 }
