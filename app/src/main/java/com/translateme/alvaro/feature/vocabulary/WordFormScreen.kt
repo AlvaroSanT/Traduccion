@@ -1,0 +1,269 @@
+package com.translateme.alvaro.feature.vocabulary
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.WordRules
+import com.translateme.alvaro.ui.components.AppLayout
+import com.translateme.alvaro.ui.components.AppTextField
+import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.PartOfSpeechChip
+import com.translateme.alvaro.ui.components.PrimaryButton
+import com.translateme.alvaro.ui.components.ProvideAppLayout
+import com.translateme.alvaro.ui.components.ScreenPreviews
+import com.translateme.alvaro.ui.navigation.OnCloseRequest
+import com.translateme.alvaro.ui.theme.AppTheme
+import com.translateme.alvaro.ui.theme.LocalAppSpacing
+import kotlinx.coroutines.flow.first
+
+@Composable
+fun WordFormRoute(
+    viewModel: WordFormViewModel,
+    onClose: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentOnClose by rememberUpdatedState(onClose)
+    OnCloseRequest { viewModel.onEvent(WordFormEvent.CloseRequested) }
+    LaunchedEffect(viewModel, state.result) {
+        when (state.result) {
+            WordFormResult.Close -> {
+                currentOnClose()
+                viewModel.onEvent(WordFormEvent.ResultConsumed)
+            }
+
+            null -> {}
+        }
+    }
+    WordFormContent(state, viewModel.termField, viewModel.translationField, viewModel::onEvent)
+}
+
+/** El formulario sin contenedor: no sabe si está en un sheet o en un panel. "Guardar" no se va con el scroll. */
+@Composable
+fun WordFormContent(
+    state: WordFormUiState,
+    termField: TextFieldState,
+    translationField: TextFieldState,
+    onEvent: (WordFormEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = LocalAppSpacing.current
+    val layout = LocalAppLayout.current
+    val margin = if (layout == AppLayout.COMPACT) spacing.l else spacing.xl
+    val title = stringResource(R.string.word_form_new)
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                // Donde no hay tirador encima, el hueco lo pone el formulario.
+                .padding(top = if (layout == AppLayout.SHORT || layout == AppLayout.EXPANDED) spacing.s else 0.dp, bottom = spacing.l)
+                .semantics { paneTitle = title },
+        verticalArrangement = Arrangement.spacedBy(spacing.m),
+    ) {
+        // La X lleva su propio margen hasta los 48 dp.
+        Header(title, onCloseClick = { onEvent(WordFormEvent.CloseRequested) }, Modifier.padding(start = margin, end = margin - spacing.m))
+        if (layout == AppLayout.SHORT) {
+            Row(
+                modifier = Modifier.weight(1f, fill = false).padding(horizontal = margin),
+                horizontalArrangement = Arrangement.spacedBy(spacing.xl),
+            ) {
+                ScrollingColumn(Modifier.weight(1f)) { Fields(state, termField, translationField) }
+                Column(Modifier.weight(1f), Arrangement.spacedBy(spacing.m)) {
+                    ScrollingColumn(Modifier.weight(1f, fill = false)) { PartOfSpeechPicker(state.partOfSpeech, onEvent) }
+                    SaveButton(state, onEvent)
+                }
+            }
+        } else {
+            ScrollingColumn(Modifier.weight(1f, fill = false).padding(horizontal = margin)) {
+                Fields(state, termField, translationField)
+                PartOfSpeechPicker(state.partOfSpeech, onEvent)
+            }
+            Column(Modifier.padding(horizontal = margin), Arrangement.spacedBy(spacing.m)) { SaveButton(state, onEvent) }
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    title: String,
+    onCloseClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    IconButton(onClick = onCloseClick) {
+        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
+    }
+}
+
+@Composable
+private fun ScrollingColumn(
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(LocalAppSpacing.current.m), content = content)
+
+@Composable
+private fun Fields(
+    state: WordFormUiState,
+    termField: TextFieldState,
+    translationField: TextFieldState,
+) {
+    val termFocus = remember { FocusRequester() }
+    // Solo al abrirlo: al girar, el foco podría estar ya en otro campo.
+    var hasTakenFocus by rememberSaveable { mutableStateOf(false) }
+    val window = LocalWindowInfo.current
+    LaunchedEffect(window) {
+        if (hasTakenFocus) return@LaunchedEffect
+        // El sheet es otra ventana: si el campo toma el foco antes que ella, el teclado puede no abrirse.
+        snapshotFlow { window.isWindowFocused }.first { it }
+        termFocus.requestFocus()
+        hasTakenFocus = true
+    }
+    AppTextField(
+        state = termField,
+        label = stringResource(R.string.word_form_term),
+        modifier = Modifier.focusRequester(termFocus),
+        errorMessage = state.termError?.text(),
+        keyboardOptions = fieldKeyboard(ImeAction.Next),
+    )
+    AppTextField(
+        state = translationField,
+        label = stringResource(R.string.word_form_translation),
+        errorMessage = state.translationError?.text(),
+        keyboardOptions = fieldKeyboard(ImeAction.Done),
+    )
+}
+
+/** El teclado propone la primera letra en mayúscula, pero se puede quitar: lo escrito no se cambia. */
+private fun fieldKeyboard(imeAction: ImeAction) = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = imeAction)
+
+@Composable
+private fun FieldError.text(): String =
+    when (this) {
+        FieldError.TOO_LONG -> pluralStringResource(R.plurals.word_form_too_long, WordRules.MAX_LENGTH, WordRules.MAX_LENGTH)
+    }
+
+@Composable
+private fun PartOfSpeechPicker(
+    selected: PartOfSpeech?,
+    onEvent: (WordFormEvent) -> Unit,
+) = Column {
+    Text(
+        text = stringResource(R.string.word_form_part_of_speech),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    // Sin hueco entre líneas: el área de 48 dp de cada chip ya las separa.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s)) {
+        PartOfSpeech.entries.forEach {
+            PartOfSpeechChip(it, selected = it == selected, onClick = { onEvent(WordFormEvent.PartOfSpeechToggled(it)) })
+        }
+    }
+}
+
+/** Con el aviso encima si no se ha podido guardar. */
+@Composable
+private fun SaveButton(
+    state: WordFormUiState,
+    onEvent: (WordFormEvent) -> Unit,
+) {
+    if (state.saveFailed) {
+        Text(
+            text = stringResource(R.string.message_unexpected_error),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+    PrimaryButton(
+        text = stringResource(R.string.word_form_save),
+        onClick = { onEvent(WordFormEvent.SaveClicked) },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = state.canSave,
+    )
+}
+
+@ScreenPreviews
+@Composable
+private fun WordFormScreenPreview() = Preview(WordFormUiState(), term = "", translation = "")
+
+@ScreenPreviews
+@Composable
+private fun FilledWordFormScreenPreview() =
+    Preview(
+        state =
+            WordFormUiState(
+                partOfSpeech = PartOfSpeech.NOUN,
+                translationError = FieldError.TOO_LONG,
+                saveFailed = true,
+            ),
+        term = "Umweg",
+        translation = "un camino más largo que el directo",
+    )
+
+/** En un sheet o en un panel como los de la app, que no se pueden usar aquí. */
+@Composable
+private fun Preview(
+    state: WordFormUiState,
+    term: String,
+    translation: String,
+) = AppTheme {
+    ProvideAppLayout {
+        val isPanel = LocalAppLayout.current == AppLayout.EXPANDED
+        val sheetMaxWidth = if (LocalAppLayout.current == AppLayout.SHORT) 760.dp else 640.dp
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Box(Modifier.fillMaxSize(), if (isPanel) Alignment.CenterEnd else Alignment.BottomCenter) {
+                Surface(
+                    modifier = if (isPanel) Modifier.fillMaxSize(0.6f) else Modifier.widthIn(max = sheetMaxWidth),
+                    color = MaterialTheme.colorScheme.run { if (isPanel) surfaceContainer else surface },
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    WordFormContent(state, TextFieldState(term), TextFieldState(translation), onEvent = {})
+                }
+            }
+        }
+    }
+}

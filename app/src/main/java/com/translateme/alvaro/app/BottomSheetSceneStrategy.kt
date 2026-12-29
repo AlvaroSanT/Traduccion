@@ -1,6 +1,8 @@
 package com.translateme.alvaro.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -12,6 +14,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -21,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -197,6 +201,11 @@ private fun SceneSheet(
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
         BackHandler(onBack = controller::requestClose)
+        // A media altura, el teclado taparía casi todo el contenido.
+        val isKeyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        LaunchedEffect(sheetState, isKeyboardOpen) {
+            if (isKeyboardOpen && !controller.isRemoved) sheetState.expand()
+        }
         CompositionLocalProvider(
             LocalLifecycleOwner provides lifecycleOwner,
             LocalCloseRequests provides controller.closeRequests,

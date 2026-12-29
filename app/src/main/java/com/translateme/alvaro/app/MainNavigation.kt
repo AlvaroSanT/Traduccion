@@ -23,6 +23,9 @@ import com.translateme.alvaro.feature.profile.ProfileRoute
 import com.translateme.alvaro.feature.settings.LicensesRoute
 import com.translateme.alvaro.feature.settings.SettingsRoute
 import com.translateme.alvaro.feature.vocabulary.VocabularyRoute
+import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
+import com.translateme.alvaro.feature.vocabulary.WordFormRoute
+import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
@@ -113,12 +116,17 @@ private fun UserMessage.text(resources: Resources): String =
         UserMessage.UnexpectedError -> resources.getString(R.string.message_unexpected_error)
     }
 
-/** Las demás claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. */
-private fun mainEntry(
+/**
+ * Las demás claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. Los ViewModels son parámetros
+ * para que los tests pongan los suyos.
+ */
+internal fun mainEntry(
     key: NavKey,
     snackbarHostState: SnackbarHostState,
     backStacks: MainBackStacks,
     onVocabularyEmptyChange: (Boolean) -> Unit,
+    vocabularyViewModel: @Composable () -> VocabularyViewModel = { hiltViewModel() },
+    wordFormViewModel: @Composable () -> WordFormViewModel = { hiltViewModel() },
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
@@ -127,8 +135,21 @@ private fun mainEntry(
 
         VocabularyKey -> {
             NavEntry(key, metadata = TwoPaneSceneStrategy.list()) {
-                // Cambiar de idioma y añadir llegan con sus pantallas: US-31 y US-44.
-                VocabularyRoute(hiltViewModel(), onVocabularyEmptyChange, onLanguageClick = {}, onAddClick = {}, snackbarHostState)
+                // Cambiar de idioma llega con su pantalla: US-31.
+                VocabularyRoute(
+                    viewModel = vocabularyViewModel(),
+                    onEmptyChange = onVocabularyEmptyChange,
+                    onLanguageClick = {},
+                    onAddClick = backStacks::openWordForm,
+                    snackbarHostState = snackbarHostState,
+                )
+            }
+        }
+
+        // De momento, solo palabras nuevas: editar llega con US-47.
+        is WordFormKey -> {
+            NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + BottomSheetSceneStrategy.bottomSheet()) {
+                WordFormRoute(wordFormViewModel(), onClose = backStacks::closeWordForm)
             }
         }
 
