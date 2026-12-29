@@ -1,7 +1,6 @@
 package com.translateme.alvaro.domain.vocabulary
 
-import com.translateme.alvaro.domain.srs.Rating
-import java.time.Instant
+import com.translateme.alvaro.domain.srs.ReviewLog
 
 class FakeVocabularyRepositoryTest : VocabularyRepositoryContract() {
     override val repository = FakeVocabularyRepository()
@@ -11,9 +10,8 @@ class FakeVocabularyRepositoryTest : VocabularyRepositoryContract() {
         languageCode: String,
     ) = Unit
 
-    override suspend fun givenReview(
+    override suspend fun savedReviews(
+        userId: String,
         wordId: String,
-        rating: Rating,
-        at: Instant,
-    ) = repository.addReview(wordId, rating, at)
+    ): List<ReviewLog> = repository.savedReviews.filter { it.wordId == wordId }
 }

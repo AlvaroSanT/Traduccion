@@ -1,6 +1,8 @@
 package com.translateme.alvaro.domain.vocabulary
 
 import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 
 /** Las palabras del dispositivo. Todo se pide para un usuario: nunca devuelve las de otro. */
@@ -27,5 +29,16 @@ interface VocabularyRepository {
     suspend fun addWord(
         userId: String,
         word: Word,
+    )
+
+    /**
+     * Guarda repasos y el nuevo estado SRS de sus palabras, todo o nada. Omite los repasos que ya
+     * existen y los de palabras que [getWord] no devolvería. [srsAfter] recibe todos los repasos de
+     * la palabra, también los anteriores, y no puede usar el repositorio.
+     */
+    suspend fun addReviews(
+        userId: String,
+        reviews: List<ReviewLog>,
+        srsAfter: (Word, List<ReviewLog>) -> SrsState,
     )
 }

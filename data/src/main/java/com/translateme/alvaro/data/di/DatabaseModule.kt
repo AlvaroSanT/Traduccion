@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.translateme.alvaro.data.local.AppDatabase
+import com.translateme.alvaro.data.local.ReviewLogDao
 import com.translateme.alvaro.data.local.UserDao
 import com.translateme.alvaro.data.local.WordDao
 import dagger.Module
@@ -33,4 +34,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     internal fun provideWordDao(database: AppDatabase): WordDao = database.wordDao()
+
+    @Provides
+    @Singleton
+    internal fun provideReviewLogDao(database: AppDatabase): ReviewLogDao = database.reviewLogDao()
 }
