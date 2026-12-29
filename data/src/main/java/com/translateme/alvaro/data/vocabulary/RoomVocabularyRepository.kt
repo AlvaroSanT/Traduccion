@@ -50,7 +50,14 @@ internal class RoomVocabularyRepository
         override suspend fun updateWord(
             userId: String,
             word: Word,
-        ): Boolean = false
+        ): Boolean =
+            database.withWriteTransaction {
+                val saved = wordDao.get(userId, word.id)
+                if (saved != null) {
+                    wordDao.update(saved.withContent(word).copy(isContentDirty = true, pendingRevision = idGenerator.newId()))
+                }
+                saved != null
+            }
 
         override suspend fun addReviews(
             userId: String,

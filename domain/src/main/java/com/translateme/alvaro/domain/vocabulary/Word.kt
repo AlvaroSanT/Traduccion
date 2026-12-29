@@ -54,3 +54,16 @@ fun newWord(
         srs = SrsState.new(createdAt),
     )
 }
+
+/** La misma palabra con otros textos y tipo. Conserva su estado SRS. Tampoco valida los textos. */
+fun Word.withContent(
+    term: String,
+    translation: String,
+    partOfSpeech: PartOfSpeech?,
+    translationLocale: Locale,
+    now: Instant,
+): Word =
+    newWord(id, languageCode, term, translation, partOfSpeech, translationLocale, now).let {
+        // Siempre avanza: con el reloj atrasado, al sincronizar ganaría la versión anterior.
+        it.copy(createdAt = createdAt, updatedAt = maxOf(it.updatedAt, updatedAt.plusMillis(1)), srs = srs)
+    }

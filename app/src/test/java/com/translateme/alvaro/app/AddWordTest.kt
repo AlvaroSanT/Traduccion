@@ -259,13 +259,19 @@ class AddWordTest {
         givenWords()
         show()
         compose.onNodeWithText("Umweg, rodeo, Sustantivo, Dominada").performClick()
+        compose.waitForIdle()
         vocabulary.deleteOnAnotherDevice("1")
 
         replaceTranslation("desvío")
 
         compose.onNodeWithText("Editar palabra").assertDoesNotExist()
-        compose.onNodeWithText("Esta palabra se ha borrado en otro dispositivo").assertIsDisplayed()
+        val message = compose.onNodeWithText("Esta palabra se ha borrado en otro dispositivo").assertIsDisplayed()
         compose.onNodeWithText("1 palabra").assertIsDisplayed()
+
+        // Sale una sola vez. Además, si quedara abierto al acabar, bloquearía el test siguiente.
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+        message.assertDoesNotExist()
     }
 
     @Test

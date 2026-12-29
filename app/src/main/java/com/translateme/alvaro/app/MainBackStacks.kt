@@ -49,7 +49,9 @@ class MainBackStacks(
     }
 
     /** Abre el formulario de una palabra. Si ya hay uno abierto, lo sustituye. */
-    fun openWord(wordId: String) = Unit
+    fun openWord(wordId: String) {
+        if (visibleKey is WordFormKey) replaceWordForm(wordId) else open(WordFormKey(wordId))
+    }
 
     /** Cambia el formulario abierto por el de otra palabra. Si ya no hay ninguno abierto, no hace nada. */
     fun replaceWordForm(wordId: String) {

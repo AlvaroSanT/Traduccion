@@ -59,6 +59,18 @@ internal fun Word.toNewEntity(
     fsrsState = srs.fsrsState,
 )
 
+/** Con los textos, el tipo y la fecha de cambio de [word]. */
+internal fun WordEntity.withContent(word: Word) =
+    copy(
+        term = word.term,
+        normalizedTerm = word.normalizedTerm,
+        searchTerm = word.searchTerm,
+        translation = word.translation,
+        normalizedTranslation = word.normalizedTranslation,
+        partOfSpeech = word.partOfSpeech,
+        updatedAt = word.updatedAt.toEpochMilli(),
+    )
+
 internal fun WordEntity.withSrs(srs: SrsState) =
     copy(
         due = srs.due.toEpochMilli(),

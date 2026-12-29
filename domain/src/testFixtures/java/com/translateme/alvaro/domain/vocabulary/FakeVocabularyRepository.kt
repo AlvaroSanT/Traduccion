@@ -54,7 +54,12 @@ class FakeVocabularyRepository : VocabularyRepository {
     override suspend fun updateWord(
         userId: String,
         word: Word,
-    ): Boolean = false
+    ): Boolean {
+        val saved = getWord(userId, word.id) ?: return false
+        val updated = word.copy(languageCode = saved.languageCode, createdAt = saved.createdAt, srs = saved.srs)
+        words.update { all -> all.map { if (it.word.id == word.id) it.copy(word = updated) else it } }
+        return true
+    }
 
     /** Los repasos guardados, de todas las palabras. */
     var savedReviews = emptyList<ReviewLog>()
