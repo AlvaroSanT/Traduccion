@@ -7,6 +7,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ fun ProfileRoute(
 }
 
 /** Provisional: [state] no lleva nada hasta que haya contenido. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     state: ProfileUiState,
@@ -47,7 +49,12 @@ fun ProfileScreen(
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
     ) { padding ->
         FullScreen(Modifier.padding(padding)) {
-            EmptyState(R.drawable.ic_person, stringResource(R.string.profile_empty))
+            // Deja debajo el mismo hueco que ocupa la barra: así queda a la misma altura que en Inicio.
+            EmptyState(
+                icon = R.drawable.ic_person,
+                text = stringResource(R.string.profile_empty),
+                modifier = Modifier.padding(bottom = TopAppBarDefaults.TopAppBarExpandedHeight),
+            )
         }
     }
 }
