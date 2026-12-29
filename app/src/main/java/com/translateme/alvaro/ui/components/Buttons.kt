@@ -22,8 +22,8 @@ import com.translateme.alvaro.ui.theme.LocalAppColors
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
 
 private val ButtonHeight = 52.dp
-private const val DISABLED_CONTAINER_ALPHA = 0.12f
-private const val DISABLED_CONTENT_ALPHA = 0.55f
+internal const val DISABLED_CONTAINER_ALPHA = 0.12f
+internal const val DISABLED_CONTENT_ALPHA = 0.55f
 
 /** [isDestructive] solo si borrar es justo lo que se ha pedido: en los demás casos va en [AppTextButton]. */
 @Composable

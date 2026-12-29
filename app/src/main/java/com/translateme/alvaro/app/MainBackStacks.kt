@@ -13,6 +13,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
+import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
 import com.translateme.alvaro.ui.navigation.topLevelKeys
@@ -46,6 +47,18 @@ class MainBackStacks(
     /** Si ya hay un formulario abierto, no abre otro encima. */
     fun openWordForm() {
         if (visibleKey !is WordFormKey) open(WordFormKey())
+    }
+
+    /** Va a Vocabulario, en su raíz, con el formulario de una palabra nueva. */
+    fun addWords() {
+        select(VocabularyKey)
+        while (selectedStack.size > 1) removeLast()
+        openWordForm()
+    }
+
+    /** Si ya hay una partida abierta, no abre otra encima. */
+    fun openGame(mode: GameMode) {
+        if (visibleKey !is GameKey) open(GameKey(mode))
     }
 
     /** Solo si sigue abierto: mientras el sheet se va, aún puede volver a pedirlo. */

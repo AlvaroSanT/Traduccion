@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -89,7 +88,7 @@ class ObservePracticeStatusTest {
             advanceTimeBy(Duration.ofMinutes(5).toMillis())
             assertEquals(listOf(0), statuses.map { it.dueCount })
 
-            runCurrent()
+            advanceTimeBy(Duration.ofSeconds(1).toMillis())
             assertEquals(listOf(0, 1), statuses.map { it.dueCount })
 
             advanceTimeBy(Duration.ofHours(30).toMillis())
