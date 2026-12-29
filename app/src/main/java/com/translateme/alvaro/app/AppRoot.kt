@@ -13,7 +13,9 @@ fun AppRoot(
 
         AppUiState.Ready -> MainNavigation(userMessages)
 
-        // Sus pilas llegan con sus pantallas: US-22 y US-30.
-        AppUiState.Loading, AppUiState.PreparingAccount, AppUiState.NeedsLanguage -> Unit
+        AppUiState.NeedsLanguage -> FirstLanguageNavigation()
+
+        // La pila de PreparingAccount llega con su pantalla: US-22.
+        AppUiState.Loading, AppUiState.PreparingAccount -> Unit
     }
 }

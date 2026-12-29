@@ -124,7 +124,9 @@ class LanguagePickerViewModelTest {
         { Locale.forLanguageTag(interfaceLanguage) },
     )
 
-    private fun names(viewModel: LanguagePickerViewModel) = viewModel.uiState.value.allLanguages.map { it.displayName }
+    private fun names(viewModel: LanguagePickerViewModel) =
+        viewModel.uiState.value.allLanguages
+            .map { it.displayName }
 
     private fun LanguagePickerViewModel.search(text: String) {
         searchField.setTextAndPlaceCursorAtEnd(text)

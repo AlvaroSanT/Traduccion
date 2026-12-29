@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
@@ -54,16 +54,16 @@ class ObserveAppStateTest {
     @Test
     fun `si falla se informa y el error llega a quien observa`() =
         runTest {
-            val error = IllegalStateException()
             accounts.session.value = accounts.guestSession
             val failing =
                 object : LanguageRepository by languages {
-                    override fun observeActiveLanguage(userId: String): Flow<String?> = flow { throw error }
+                    override fun observeActiveLanguage(userId: String): Flow<String?> = flow { throw IllegalStateException() }
                 }
 
             val failure = runCatching { ObserveAppState(accounts, failing, reporter)().toList() }.exceptionOrNull()
 
-            assertSame(error, failure)
-            assertEquals(listOf<Throwable>(error), reporter.reported)
+            // No es la misma instancia: al pasar de una corrutina a otra, se copia para completar la traza.
+            assertTrue(failure is IllegalStateException)
+            assertTrue(reporter.reported.single() is IllegalStateException)
         }
 }

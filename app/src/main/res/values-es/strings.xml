@@ -9,6 +9,14 @@
     <string name="login_no_google_account">No hay ninguna cuenta de Google en este dispositivo</string>
     <string name="login_auth_failed">No se ha podido iniciar sesión. Inténtalo de nuevo.</string>
 
+    <!-- En qué idioma está este fichero: los nombres de los idiomas se muestran en el mismo. -->
+    <string name="interface_language">es</string>
+
+    <string name="language_picker_title">¿Qué idioma estás aprendiendo?</string>
+    <string name="language_picker_search">Buscar idioma</string>
+    <string name="language_picker_all">Todos los idiomas</string>
+    <string name="language_picker_no_results">Ningún idioma coincide con «%1$s»</string>
+
     <string name="mastery_new">Nueva</string>
     <string name="mastery_learning">Aprendiendo</string>
     <string name="mastery_review">En repaso</string>
