@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,16 +19,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.ColorPair
 import com.translateme.alvaro.ui.theme.LocalAppColors
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
-
-private val ModeCardMinHeight = 168.dp
-private val ModeIconSize = 40.dp
 
 /** Aviso de palabras pendientes. Solo informa: no se puede tocar. */
 @Composable
@@ -56,17 +51,17 @@ private fun NoticeCard(
     val spacing = LocalAppSpacing.current
     Surface(
         modifier = modifier.semantics(mergeDescendants = true) {},
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.medium,
         color = colors.tertiaryContainer,
         contentColor = colors.onTertiaryContainer,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(spacing.l),
-            horizontalArrangement = Arrangement.spacedBy(spacing.m),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.l, vertical = spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(icon), contentDescription = null)
-            Text(text, style = MaterialTheme.typography.titleMedium)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -86,19 +81,19 @@ fun GameModeCard(
         onClick = onClick,
         modifier = modifier.semantics { role = Role.Button },
         enabled = enabled,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.medium,
         color = colors.container,
         contentColor = colors.content,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(min = ModeCardMinHeight).padding(spacing.xl),
-            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.l, vertical = spacing.m),
+            // Centrado también en vertical: en una fila, todos miden lo que el más alto.
+            verticalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painterResource(mode.icon), contentDescription = null, modifier = Modifier.size(ModeIconSize))
-            Column(Modifier.padding(top = spacing.l), Arrangement.spacedBy(spacing.xs)) {
-                Text(stringResource(mode.label), style = MaterialTheme.typography.headlineSmall)
-                Text(description, style = MaterialTheme.typography.bodySmall)
-            }
+            Icon(painterResource(mode.icon), contentDescription = null)
+            Text(stringResource(mode.label), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+            Text(description, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
