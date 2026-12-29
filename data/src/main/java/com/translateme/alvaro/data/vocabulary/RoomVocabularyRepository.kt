@@ -3,10 +3,12 @@ package com.translateme.alvaro.data.vocabulary
 import com.translateme.alvaro.data.local.WordDao
 import com.translateme.alvaro.domain.common.IdGenerator
 import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import javax.inject.Inject
 
 internal class RoomVocabularyRepository
@@ -28,7 +30,10 @@ internal class RoomVocabularyRepository
         override suspend fun getQueueCandidates(
             userId: String,
             languageCode: String,
-        ): List<QueueCandidate> = emptyList()
+        ): List<QueueCandidate> =
+            wordDao.getAllWithLastRating(userId, languageCode, Rating.GOOD).map {
+                QueueCandidate(it.word.toDomain(), lastCorrectAt = it.lastRatedAt?.let(Instant::ofEpochMilli))
+            }
 
         override suspend fun addWord(
             userId: String,
