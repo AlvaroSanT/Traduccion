@@ -147,7 +147,12 @@ class FsrsSchedulerTest {
     fun `coincide con py-fsrs en repasos separados por días enteros`() {
         val file = javaClass.getResourceAsStream("/srs/py-fsrs-6.3.4.csv")
         assertNotNull(file)
-        val rows = file!!.bufferedReader().readLines().filterNot { it.startsWith("#") }.map { it.split(",") }
+        val rows =
+            file!!
+                .bufferedReader()
+                .readLines()
+                .filterNot { it.startsWith("#") }
+                .map { it.split(",") }
         assertEquals(1200, rows.size)
         for ((sequence, steps) in rows.groupBy { it[0] }) {
             var state = newWord
