@@ -11,6 +11,14 @@
     <string name="login_no_google_account">There\'s no Google account on this device</string>
     <string name="login_auth_failed">Couldn\'t sign in. Try again.</string>
 
+    <!-- En qué idioma está este fichero: los nombres de los idiomas se muestran en el mismo. -->
+    <string name="interface_language">en</string>
+
+    <string name="language_picker_title">What language are you learning?</string>
+    <string name="language_picker_search">Search languages</string>
+    <string name="language_picker_all">All languages</string>
+    <string name="language_picker_no_results">No language matches “%1$s”</string>
+
     <string name="mastery_new">New</string>
     <string name="mastery_learning">Learning</string>
     <string name="mastery_review">In review</string>
