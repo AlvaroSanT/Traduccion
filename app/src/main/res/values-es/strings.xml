@@ -1,6 +1,7 @@
 <resources>
     <string name="retry">Reintentar</string>
     <string name="back">Atrás</string>
+    <string name="close">Cerrar</string>
     <string name="clear_search">Borrar búsqueda</string>
 
     <string name="login_google">Continuar con Google</string>
@@ -19,6 +20,13 @@
 
     <string name="vocabulary_empty">Aún no tienes palabras en %1$s</string>
     <string name="vocabulary_add">Añadir</string>
+
+    <string name="word_form_new">Nueva palabra</string>
+    <string name="word_form_term">Término</string>
+    <string name="word_form_translation">Traducción</string>
+    <string name="word_form_part_of_speech">Tipo (opcional)</string>
+    <string name="word_form_too_long">Máximo %1$d caracteres</string>
+    <string name="word_form_save">Guardar</string>
 
     <string name="mastery_new">Nueva</string>
     <string name="mastery_learning">Aprendiendo</string>

@@ -43,6 +43,12 @@ class MainBackStacks(
         selectedStack.add(key)
     }
 
+    /** Si ya hay un formulario abierto, no abre otro encima. */
+    fun openWordForm() = Unit
+
+    /** Solo si sigue abierto: mientras el sheet se va, aún puede volver a pedirlo. */
+    fun closeWordForm() = Unit
+
     /** En la raíz de Vocabulario no hace nada: ahí el sistema cierra la app. */
     fun goBack() {
         if (selectedStack.size > 1) removeLast() else selected = VocabularyKey

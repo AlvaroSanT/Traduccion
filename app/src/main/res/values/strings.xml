@@ -3,6 +3,7 @@
 
     <string name="retry">Retry</string>
     <string name="back">Back</string>
+    <string name="close">Close</string>
     <string name="clear_search">Clear search</string>
 
     <string name="login_google">Continue with Google</string>
@@ -21,6 +22,13 @@
 
     <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
     <string name="vocabulary_add">Add</string>
+
+    <string name="word_form_new">New word</string>
+    <string name="word_form_term">Term</string>
+    <string name="word_form_translation">Translation</string>
+    <string name="word_form_part_of_speech">Type (optional)</string>
+    <string name="word_form_too_long">Maximum %1$d characters</string>
+    <string name="word_form_save">Save</string>
 
     <string name="mastery_new">New</string>
     <string name="mastery_learning">Learning</string>
