@@ -3,6 +3,7 @@ package com.translateme.alvaro.domain.game
 import com.translateme.alvaro.domain.vocabulary.Word
 
 data class Question(
+    /** Empieza en 1 y no cuenta las palabras saltadas. */
     val number: Int,
     val word: Word,
     val options: List<String>,
