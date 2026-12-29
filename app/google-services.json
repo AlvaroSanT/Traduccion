@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "370199715558-7pkec6cjirs8o3d06s7j0f59656d9rji.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.translateme.alvaro",
+            "certificate_hash": "98f7fd3532f5619539016c74bf4f66b79e34c4d2"
+          }
+        },
+        {
           "client_id": "370199715558-biv378aha9245uhj9jlff6dt4nrbksdo.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -42,6 +50,14 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "370199715558-010qmt2rgur2h4stc0ofe7rkt0bmeqgp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.translateme.alvaro.debug",
+            "certificate_hash": "9f9851eca2c9dc1699e2637e3b60feed9846f64b"
+          }
+        },
         {
           "client_id": "370199715558-biv378aha9245uhj9jlff6dt4nrbksdo.apps.googleusercontent.com",
           "client_type": 3
