@@ -10,5 +10,6 @@ class SignInAsGuest
         private val repository: AccountRepository,
         private val errorReporter: ErrorReporter,
     ) {
-        suspend operator fun invoke(): SignInResult = TODO()
+        suspend operator fun invoke(): SignInResult =
+            errorReporter.catchUnexpected(onUnexpected = { SignInResult.AuthFailed }) { repository.signInAsGuest() }
     }

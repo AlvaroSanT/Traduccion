@@ -27,7 +27,7 @@ internal class FirebaseAuthClient
             return checkNotNull(auth.signInWithCredential(credential).await().user).toAuthUser()
         }
 
-        override suspend fun signInAnonymously(): AuthUser = TODO()
+        override suspend fun signInAnonymously(): AuthUser = checkNotNull(auth.signInAnonymously().await().user).toAuthUser()
     }
 
 private fun FirebaseUser.toAuthUser() = AuthUser(uid, isAnonymous)

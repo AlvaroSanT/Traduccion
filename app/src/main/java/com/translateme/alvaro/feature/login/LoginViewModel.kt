@@ -64,9 +64,8 @@ class LoginViewModel
                     ifConnected { _uiState.update { it.copy(launchGoogleRequest = true, message = null) } }
                 }
 
-                // Provisional: con conexión no hace nada hasta US-21.
                 LoginEvent.GuestClicked -> {
-                    ifConnected {}
+                    ifConnected { signIn { signInAsGuest() } }
                 }
 
                 LoginEvent.GoogleRequestLaunched -> {
@@ -74,7 +73,7 @@ class LoginViewModel
                 }
 
                 is LoginEvent.GoogleCredentialReceived -> {
-                    signIn(event.idToken)
+                    signIn { signInWithGoogle(event.idToken) }
                 }
 
                 LoginEvent.GoogleRequestCancelled -> {}
@@ -96,10 +95,12 @@ class LoginViewModel
 
         private fun ifConnected(action: () -> Unit) = if (checkConnection()) action() else show(LoginMessage.NO_CONNECTION)
 
-        private fun signIn(idToken: String) {
+        private fun signIn(authenticate: suspend () -> SignInResult) {
+            // Un segundo toque antes de que se oculten los botones no debe crear otro usuario.
+            if (_uiState.value.isLoading) return
             _uiState.update { it.copy(isLoading = true, message = null) }
             viewModelScope.launch {
-                when (signInWithGoogle(idToken)) {
+                when (authenticate()) {
                     // Sigue cargando: al cambiar la sesión, la raíz sustituye el login.
                     SignInResult.SignedIn -> Unit
 
