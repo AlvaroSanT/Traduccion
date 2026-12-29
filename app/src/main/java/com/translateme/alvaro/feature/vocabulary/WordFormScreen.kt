@@ -50,6 +50,8 @@ import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.WordRules
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppTextField
+import com.translateme.alvaro.ui.components.ConfirmDialog
+import com.translateme.alvaro.ui.components.DialogAction
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.PartOfSpeechChip
 import com.translateme.alvaro.ui.components.PrimaryButton
@@ -64,14 +66,21 @@ import kotlinx.coroutines.flow.first
 fun WordFormRoute(
     viewModel: WordFormViewModel,
     onClose: () -> Unit,
+    onOpenWord: (String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnOpenWord by rememberUpdatedState(onOpenWord)
     OnCloseRequest { viewModel.onEvent(WordFormEvent.CloseRequested) }
     LaunchedEffect(viewModel, state.result) {
-        when (state.result) {
+        when (val result = state.result) {
             WordFormResult.Close -> {
                 currentOnClose()
+                viewModel.onEvent(WordFormEvent.ResultConsumed)
+            }
+
+            is WordFormResult.OpenWord -> {
+                currentOnOpenWord(result.id)
                 viewModel.onEvent(WordFormEvent.ResultConsumed)
             }
 
@@ -93,7 +102,7 @@ fun WordFormContent(
     val spacing = LocalAppSpacing.current
     val layout = LocalAppLayout.current
     val margin = if (layout == AppLayout.COMPACT) spacing.l else spacing.xl
-    val title = stringResource(R.string.word_form_new)
+    val title = stringResource(if (state.isEditing) R.string.word_form_edit else R.string.word_form_new)
     Column(
         modifier =
             modifier
@@ -124,7 +133,29 @@ fun WordFormContent(
             Column(Modifier.padding(horizontal = margin), Arrangement.spacedBy(spacing.m)) { SaveButton(state, onEvent) }
         }
     }
+    when (val dialog = state.dialog) {
+        is WordFormDialog.Duplicate -> {
+            DuplicateDialog(dialog, onEvent)
+        }
+
+        null -> {}
+    }
 }
+
+@Composable
+private fun DuplicateDialog(
+    dialog: WordFormDialog.Duplicate,
+    onEvent: (WordFormEvent) -> Unit,
+) = ConfirmDialog(
+    title = stringResource(R.string.word_form_duplicate),
+    text = stringResource(R.string.word_form_duplicate_word, dialog.term, dialog.translation),
+    actions =
+        listOf(
+            DialogAction(stringResource(R.string.word_form_duplicate_edit)) { onEvent(WordFormEvent.OpenDuplicateClicked) },
+            DialogAction(stringResource(R.string.cancel)) { onEvent(WordFormEvent.DialogDismissed) },
+        ),
+    onDismissRequest = { onEvent(WordFormEvent.DialogDismissed) },
+)
 
 @Composable
 private fun Header(
@@ -151,8 +182,8 @@ private fun Fields(
     translationField: TextFieldState,
 ) {
     val termFocus = remember { FocusRequester() }
-    // Solo al abrirlo: al girar, el foco podría estar ya en otro campo.
-    var hasTakenFocus by rememberSaveable { mutableStateOf(false) }
+    // Solo al abrirlo con una palabra nueva: al girar, el foco podría estar ya en otro campo.
+    var hasTakenFocus by rememberSaveable { mutableStateOf(state.isEditing) }
     val window = LocalWindowInfo.current
     LaunchedEffect(window) {
         if (hasTakenFocus) return@LaunchedEffect
@@ -242,6 +273,11 @@ private fun FilledWordFormScreenPreview() =
         term = "Umweg",
         translation = "un camino más largo que el directo",
     )
+
+@ScreenPreviews
+@Composable
+private fun EditingWordFormScreenPreview() =
+    Preview(WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN), term = "Umweg", translation = "rodeo")
 
 /** En un sheet o en un panel como los de la app, que no se pueden usar aquí. */
 @Composable

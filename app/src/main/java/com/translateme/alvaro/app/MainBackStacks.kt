@@ -61,6 +61,11 @@ class MainBackStacks(
         if (visibleKey !is GameKey) open(GameKey(mode))
     }
 
+    /** Cambia el formulario abierto por el de otra palabra. Si ya no hay ninguno abierto, no hace nada. */
+    fun replaceWordForm(wordId: String) {
+        if (visibleKey is WordFormKey) selectedStack[selectedStack.lastIndex] = WordFormKey(wordId)
+    }
+
     /** Solo si sigue abierto: mientras el sheet se va, aún puede volver a pedirlo. */
     fun closeWordForm() {
         if (visibleKey is WordFormKey) removeLast()

@@ -3,6 +3,7 @@
 
     <string name="retry">Retry</string>
     <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="clear_search">Clear search</string>
 
@@ -24,6 +25,7 @@
     <string name="vocabulary_add">Add</string>
 
     <string name="word_form_new">New word</string>
+    <string name="word_form_edit">Edit word</string>
     <string name="word_form_term">Term</string>
     <string name="word_form_translation">Translation</string>
     <string name="word_form_part_of_speech">Type (optional)</string>
@@ -32,6 +34,10 @@
         <item quantity="other">Maximum %1$d characters</item>
     </plurals>
     <string name="word_form_save">Save</string>
+    <string name="word_form_duplicate">You already have this word</string>
+    <!-- La palabra que ya estaba: término y traducción. -->
+    <string name="word_form_duplicate_word">“%1$s” → “%2$s”</string>
+    <string name="word_form_duplicate_edit">Edit</string>
 
     <string name="mastery_new">New</string>
     <string name="mastery_learning">Learning</string>

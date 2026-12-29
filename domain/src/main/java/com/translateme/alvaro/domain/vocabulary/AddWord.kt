@@ -23,7 +23,7 @@ class AddWord
         private val clock: Clock,
         private val errorReporter: ErrorReporter,
     ) {
-        /** La guarda como Nueva en el idioma activo, sin los espacios de los extremos. */
+        /** La guarda como Nueva en el idioma activo, sin los espacios de los extremos, si no está ya. */
         suspend operator fun invoke(
             term: String,
             translation: String,
@@ -33,7 +33,7 @@ class AddWord
                 val termProblem = WordRules.validate(term)
                 val translationProblem = WordRules.validate(translation)
                 if (termProblem == null && translationProblem == null) {
-                    AddWordResult.Saved(save(term, translation, partOfSpeech))
+                    save(term, translation, partOfSpeech)
                 } else {
                     AddWordResult.Invalid(termProblem, translationProblem)
                 }
@@ -43,7 +43,7 @@ class AddWord
             term: String,
             translation: String,
             partOfSpeech: PartOfSpeech?,
-        ): String {
+        ): AddWordResult {
             val userId = checkNotNull(accounts.observeSession().first()) { "No hay sesión" }.userId
             val word =
                 newWord(
@@ -55,7 +55,9 @@ class AddWord
                     translationLocale = Locale.forLanguageTag(translationLanguage(deviceLocale.get())),
                     now = clock.instant(),
                 )
+            val existing = vocabulary.observeWords(userId, word.languageCode).first().find { it.isSameWordAs(word) }
+            if (existing != null) return AddWordResult.Duplicate(existing)
             vocabulary.addWord(userId, word)
-            return word.id
+            return AddWordResult.Saved(word.id)
         }
     }

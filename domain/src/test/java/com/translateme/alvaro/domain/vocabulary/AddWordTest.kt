@@ -65,6 +65,36 @@ class AddWordTest {
         }
 
     @Test
+    fun `una palabra que ya esta, salvo mayusculas, espacios o acentos de la traduccion, no se guarda`() =
+        runTest {
+            val existing = existing("Umweg", "rodeó")
+
+            assertEquals(AddWordResult.Duplicate(existing), addWord()(" umweg", "Rodeo ", PartOfSpeech.NOUN))
+
+            assertEquals(listOf(existing), saved())
+        }
+
+    @Test
+    fun `el mismo termino con otra traduccion es otra palabra, y al reves`() =
+        runTest {
+            val existing = existing("bank", "banco")
+
+            assertEquals(AddWordResult.Saved("id"), addWord()("bank", "orilla", null))
+            assertEquals(AddWordResult.Saved("id2"), addWord(newId = "id2")("bänk", "banco", null))
+
+            assertEquals(listOf(existing.id, "id", "id2"), saved().map { it.id })
+        }
+
+    @Test
+    fun `la misma palabra en otro idioma o de otro usuario no es un duplicado`() =
+        runTest {
+            existing("Umweg", "rodeo", languageCode = "nl")
+            existing("Umweg", "rodeo", userId = "luis")
+
+            assertEquals(AddWordResult.Saved("id"), addWord()("Umweg", "rodeo", null))
+        }
+
+    @Test
     fun `D8 un termino de 30 emojis se guarda`() =
         runTest {
             val term = "\uD83D\uDE00".repeat(30)
@@ -104,6 +134,15 @@ class AddWordTest {
         assertEquals(emptyList<Throwable>(), reporter.reported)
     }
 
+    private suspend fun existing(
+        term: String,
+        translation: String,
+        languageCode: String = "de",
+        userId: String = "guest",
+    ): Word =
+        newWord("$userId-$languageCode", languageCode, term, translation, null, Locale.forLanguageTag("es"), now)
+            .also { vocabulary.addWord(userId, it) }
+
     private suspend fun saved() = vocabulary.observeWords("guest", "de").first()
 
     private fun failingWith(error: Exception) =
@@ -117,5 +156,6 @@ class AddWordTest {
     private fun addWord(
         repository: VocabularyRepository = vocabulary,
         device: String = "es-ES",
-    ) = AddWord(accounts, languages, repository, { Locale.forLanguageTag(device) }, { "id" }, Clock.fixed(now, ZoneOffset.UTC), reporter)
+        newId: String = "id",
+    ) = AddWord(accounts, languages, repository, { Locale.forLanguageTag(device) }, { newId }, Clock.fixed(now, ZoneOffset.UTC), reporter)
 }

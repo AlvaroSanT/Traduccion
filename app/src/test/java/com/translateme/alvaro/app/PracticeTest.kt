@@ -22,6 +22,7 @@ import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.practice.PracticeViewModel
@@ -91,6 +92,7 @@ class PracticeTest {
         val practice = PracticeViewModel(ObservePracticeStatus(accounts, languages, words, clock, reporter), GameConfig())
         val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
         val addWord = AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, clock, reporter)
+        val getWord = GetWord(accounts, words, reporter)
         compose.setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
@@ -104,7 +106,9 @@ class PracticeTest {
                             backStacks,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { list },
-                            wordFormViewModel = { viewModel { WordFormViewModel(addWord, createSavedStateHandle()) } },
+                            wordFormViewModel = { wordId ->
+                                viewModel { WordFormViewModel(wordId, addWord, getWord, createSavedStateHandle()) }
+                            },
                             practiceViewModel = { practice },
                         )
                     },
