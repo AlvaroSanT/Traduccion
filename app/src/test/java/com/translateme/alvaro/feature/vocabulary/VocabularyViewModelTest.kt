@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -96,6 +97,7 @@ class VocabularyViewModelTest {
             assertEquals(listOf("1"), ids(viewModel))
 
             viewModel.onEvent(VocabularyEvent.ErrorConsumed)
+            runCurrent()
 
             assertNull(viewModel.uiState.value.errorMessage)
             assertEquals(listOf("1"), ids(viewModel))
@@ -141,6 +143,8 @@ class VocabularyViewModelTest {
 
     private fun TestScope.collected(viewModel: VocabularyViewModel): VocabularyViewModel {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        // `combine` cede el turno entre emisiones.
+        runCurrent()
         return viewModel
     }
 }

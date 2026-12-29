@@ -3,8 +3,9 @@ package com.translateme.alvaro.app
 import android.content.Context
 import com.translateme.alvaro.BuildConfig
 import com.translateme.alvaro.R
-import com.translateme.alvaro.feature.language.InterfaceLocale
+import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.feature.settings.AppVersion
+import com.translateme.alvaro.ui.components.InterfaceLocale
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,6 +18,9 @@ import java.util.Locale
 object ConfigModule {
     @Provides
     fun appVersion() = AppVersion(name = BuildConfig.VERSION_NAME, code = BuildConfig.VERSION_CODE.toLong())
+
+    @Provides
+    fun srsConfig() = SrsConfig()
 
     @Provides
     fun interfaceLocale(

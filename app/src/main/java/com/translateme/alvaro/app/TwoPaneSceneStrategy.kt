@@ -76,10 +76,12 @@ private class TwoPaneScene<T : Any>(
     override val entries: List<NavEntry<T>> = listOfNotNull(list, detail)
 
     override val content: @Composable () -> Unit = {
+        val hasDetailPane = detail != null || !isListEmpty()
         Row(Modifier.fillMaxSize()) {
             // Los márgenes de la ventana del lado donde se tocan los paneles no son suyos.
-            Pane(Modifier.weight(LIST_WEIGHT).consumeWindowInsets(sideInsets(WindowInsetsSides.End))) { list.Content() }
-            if (detail != null || !isListEmpty()) {
+            val innerInsets = if (hasDetailPane) sideInsets(WindowInsetsSides.End) else WindowInsets()
+            Pane(Modifier.weight(LIST_WEIGHT).consumeWindowInsets(innerInsets)) { list.Content() }
+            if (hasDetailPane) {
                 Pane(Modifier.weight(1 - LIST_WEIGHT).consumeWindowInsets(sideInsets(WindowInsetsSides.Start))) {
                     DetailPane { if (detail == null) EmptyDetail() else detail.Content() }
                 }

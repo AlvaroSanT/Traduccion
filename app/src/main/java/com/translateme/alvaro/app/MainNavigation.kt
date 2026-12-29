@@ -4,8 +4,11 @@ import android.content.res.Resources
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -19,6 +22,7 @@ import com.translateme.alvaro.feature.home.HomeRoute
 import com.translateme.alvaro.feature.profile.ProfileRoute
 import com.translateme.alvaro.feature.settings.LicensesRoute
 import com.translateme.alvaro.feature.settings.SettingsRoute
+import com.translateme.alvaro.feature.vocabulary.VocabularyRoute
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
@@ -35,7 +39,10 @@ import kotlinx.coroutines.flow.first
 fun MainNavigation(
     userMessages: UserMessages,
     backStacks: MainBackStacks = rememberMainBackStacks(),
-    entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state -> mainEntry(key, state, backStacks) },
+    isVocabularyEmpty: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state ->
+        mainEntry(key, state, backStacks, onVocabularyEmptyChange = { isVocabularyEmpty.value = it })
+    },
 ) {
     // Cada pantalla pone su SnackbarHost, pero el estado es común: el aviso sale en la que se ve.
     val snackbarHostState = remember { SnackbarHostState() }
@@ -65,7 +72,10 @@ fun MainNavigation(
         val layout = LocalAppLayout.current
         NavDisplay(
             entries = visibleEntries(entries, backStacks.selected),
-            sceneStrategies = remember(layout) { listOf(TwoPaneSceneStrategy(layout), BottomSheetSceneStrategy(layout)) },
+            sceneStrategies =
+                remember(layout, isVocabularyEmpty) {
+                    listOf(TwoPaneSceneStrategy(layout) { isVocabularyEmpty.value }, BottomSheetSceneStrategy(layout))
+                },
             onBack = backStacks::goBack,
         )
     }
@@ -108,14 +118,18 @@ private fun mainEntry(
     key: NavKey,
     snackbarHostState: SnackbarHostState,
     backStacks: MainBackStacks,
+    onVocabularyEmptyChange: (Boolean) -> Unit,
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
             NavEntry(key) { HomeRoute(hiltViewModel(), snackbarHostState) }
         }
 
-        is VocabularyKey -> {
-            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { ProvisionalScreen(key.labelRes, snackbarHostState) }
+        VocabularyKey -> {
+            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) {
+                // Cambiar de idioma y añadir llegan con sus pantallas: US-31 y US-44.
+                VocabularyRoute(hiltViewModel(), onVocabularyEmptyChange, onLanguageClick = {}, onAddClick = {}, snackbarHostState)
+            }
         }
 
         ProfileKey -> {
@@ -144,5 +158,10 @@ private fun mainEntry(
 @ScreenPreviews
 @Composable
 private fun MainNavigationScreenPreview() {
-    AppTheme { MainNavigation(remember { UserMessages() }) }
+    AppTheme {
+        // Sin Hilt no hay ViewModels: solo se ve la navegación.
+        MainNavigation(remember { UserMessages() }) { key, snackbarHostState ->
+            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { ProvisionalScreen(R.string.destination_vocabulary, snackbarHostState) }
+        }
+    }
 }

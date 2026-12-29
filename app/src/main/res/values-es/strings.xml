@@ -17,6 +17,9 @@
     <string name="language_picker_all">Todos los idiomas</string>
     <string name="language_picker_no_results">Ningún idioma coincide con «%1$s»</string>
 
+    <string name="vocabulary_empty">Aún no tienes palabras en %1$s</string>
+    <string name="vocabulary_add">Añadir</string>
+
     <string name="mastery_new">Nueva</string>
     <string name="mastery_learning">Aprendiendo</string>
     <string name="mastery_review">En repaso</string>

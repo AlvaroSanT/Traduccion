@@ -8,7 +8,9 @@ import com.translateme.alvaro.domain.common.normalizeForSearch
 import com.translateme.alvaro.domain.language.GetAvailableLanguages
 import com.translateme.alvaro.domain.language.SelectLanguageResult
 import com.translateme.alvaro.domain.language.SelectStudyLanguage
+import com.translateme.alvaro.ui.components.InterfaceLocale
 import com.translateme.alvaro.ui.components.LanguageUi
+import com.translateme.alvaro.ui.components.languageUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -26,11 +28,6 @@ import java.util.Locale
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
-
-/** El idioma en el que se ven los textos de la app. No es el del dispositivo si la app no está traducida a él. */
-fun interface InterfaceLocale {
-    fun get(): Locale
-}
 
 data class LanguagePickerUiState(
     /** Los que coinciden con la búsqueda. */
@@ -102,17 +99,8 @@ class LanguagePickerViewModel
 
         private fun availableLanguages(locale: Locale): List<LanguageUi> =
             getAvailableLanguages()
-                .map { LanguageUi(it, displayName(it, locale)) }
+                .map { languageUi(it, locale) }
                 .sortedWith(compareBy(Collator.getInstance(locale)) { it.displayName })
-
-        /** En español, los nombres de los idiomas van en minúscula. */
-        private fun displayName(
-            code: String,
-            locale: Locale,
-        ): String =
-            Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar {
-                if (it.isLowerCase()) it.titlecase(locale) else it.toString()
-            }
 
         private fun List<LanguageUi>.matching(
             query: String,

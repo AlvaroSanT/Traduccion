@@ -19,6 +19,9 @@
     <string name="language_picker_all">All languages</string>
     <string name="language_picker_no_results">No language matches “%1$s”</string>
 
+    <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
+    <string name="vocabulary_add">Add</string>
+
     <string name="mastery_new">New</string>
     <string name="mastery_learning">Learning</string>
     <string name="mastery_review">In review</string>

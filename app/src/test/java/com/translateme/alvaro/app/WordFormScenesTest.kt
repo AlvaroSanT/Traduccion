@@ -158,6 +158,27 @@ class WordFormScenesTest {
 
     @Test
     @Config(qualifiers = TABLET)
+    fun `en la app, el panel aparece cuando el vocabulario deja de estar vacio`() {
+        val isEmpty = mutableStateOf(true)
+        compose.setContent {
+            AppTheme {
+                MainNavigation(UserMessages(), isVocabularyEmpty = isEmpty, entryProvider = {
+                    key,
+                    _,
+                    ->
+                    entry(key)
+                })
+            }
+        }
+        compose.onNodeWithText(EMPTY_DETAIL).assertDoesNotExist()
+
+        isEmpty.value = false
+
+        compose.onNodeWithText(EMPTY_DETAIL).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
     fun `los demas destinos ocupan un solo panel`() {
         show(AppLayout.EXPANDED, isFormOpen = false)
 
