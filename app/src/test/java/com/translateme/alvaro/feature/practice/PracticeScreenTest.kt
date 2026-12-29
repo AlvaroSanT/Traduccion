@@ -95,6 +95,30 @@ class PracticeScreenTest {
     }
 
     @Test
+    fun `cada modo tiene todo su contenido centrado`() {
+        show()
+
+        assertContentCentered()
+    }
+
+    @Test
+    @Config(qualifiers = SHORT)
+    fun `en una fila cada modo tambien tiene su contenido centrado`() {
+        show()
+
+        assertContentCentered()
+    }
+
+    @Test
+    fun `los modos y el aviso se ajustan a su contenido`() {
+        show(dueCount = 12)
+
+        modeBounds().forEach { assertTrue("Alto del modo: ${it.height}", it.height <= 112.dp) }
+        val notice = compose.onNodeWithText("Tienes", substring = true).getUnclippedBoundsInRoot()
+        assertTrue("Alto del aviso: ${notice.height}", notice.height <= 40.dp)
+    }
+
+    @Test
     fun `el boton de añadir palabras esta siempre, abajo a la derecha`() {
         show()
 
@@ -219,9 +243,19 @@ class PracticeScreenTest {
         assertEquals("Centrado", notice.left.value, (root.right - notice.right).value, 1f)
     }
 
+    private fun assertContentCentered() {
+        val descriptions = listOf("3 vidas, sin tiempo", "15 s y +3 s por acierto")
+        modeBounds().zip(listOf(SURVIVAL, TIME_ATTACK).zip(descriptions)).forEach { (card, texts) ->
+            texts.toList().forEach {
+                val text = compose.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertEquals(it, (card.left + card.right).value / 2, (text.left + text.right).value / 2, 1f)
+            }
+        }
+    }
+
     private fun modeBounds() =
         listOf(SURVIVAL, TIME_ATTACK).map {
-            compose.onNodeWithText(it).assertHeightIsAtLeast(168.dp).getUnclippedBoundsInRoot()
+            compose.onNodeWithText(it).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
         }
 
     private fun show(
