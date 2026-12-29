@@ -98,6 +98,7 @@ private fun ShowUserMessages(
 private fun UserMessage.text(resources: Resources): String =
     when (this) {
         UserMessage.GameInterrupted -> resources.getString(R.string.message_game_interrupted)
+        UserMessage.UnexpectedError -> resources.getString(R.string.message_unexpected_error)
     }
 
 /** Las demás claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. */

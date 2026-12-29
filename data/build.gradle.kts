@@ -58,6 +58,9 @@ dependencies {
     implementation(libs.androidx.sqlite.bundled)
     ksp(libs.androidx.room.compiler)
 
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
+
     testImplementation(testFixtures(project(":domain")))
     testImplementation(libs.robolectric)
 }
