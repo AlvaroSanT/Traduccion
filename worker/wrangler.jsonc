@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "translateme",
+  "main": "src/index.ts",
+  // No puede ser posterior a la versión de workerd que trae @cloudflare/vitest-pool-workers.
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "FIREBASE_PROJECT_ID": "translateme-4cba7"
+  },
+  "observability": {
+    "enabled": true,
+    // Los registros automáticos de cada petición: solo quedan los que escribe src/index.ts.
+    "logs": {
+      "invocation_logs": false
+    }
+  }
+}
