@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -37,6 +38,10 @@ import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.newWord
+import com.translateme.alvaro.feature.home.HomeScreen
+import com.translateme.alvaro.feature.home.HomeUiState
+import com.translateme.alvaro.feature.profile.ProfileScreen
+import com.translateme.alvaro.feature.profile.ProfileUiState
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
@@ -53,6 +58,7 @@ import java.time.Instant
 import java.util.Locale
 
 private const val EMPTY = "Aún no tienes palabras en Alemán"
+private const val HOME_MESSAGE = "Aquí verás las novedades de tus amigos."
 private const val SHORT = "es-rES-w891dp-h411dp-land-hdpi"
 
 @RunWith(RobolectricTestRunner::class)
@@ -200,6 +206,33 @@ class VocabularyScreenTest {
     }
 
     @Test
+    fun `sin palabras el mensaje queda a la misma altura que en Inicio`() = assertSameHeightAsHome("Alemán")
+
+    @Test
+    fun `con un idioma de nombre largo el mensaje queda a la misma altura que en Inicio`() =
+        assertSameHeightAsHome("Portugués (Brasil)")
+
+    @Test
+    @Config(qualifiers = SHORT)
+    fun `en SHORT sin palabras el mensaje queda a la misma altura que en Inicio`() = assertSameHeightAsHome("Alemán")
+
+    @Test
+    fun `el idioma se separa de arriba lo mismo que el icono de Ajustes en Perfil`() {
+        var isVocabulary by mutableStateOf(false)
+        compose.setContent {
+            if (isVocabulary) Screen() else AppTheme { ProfileScreen(ProfileUiState, onSettingsClick = {}, SnackbarHostState()) }
+        }
+        val settings = compose.onNodeWithContentDescription("Ajustes").getUnclippedBoundsInRoot()
+        // El botón mide 48 dp, pero lo que se ve es su icono de 24, centrado.
+        val iconTop = (settings.top + settings.bottom) / 2 - 12.dp
+
+        isVocabulary = true
+
+        val language = compose.onNodeWithText("Alemán").getUnclippedBoundsInRoot()
+        assertEquals(iconTop.value, language.top.value, 1f)
+    }
+
+    @Test
     fun `un error se cuenta en un aviso y se confirma al cerrarse`() {
         show()
 
@@ -244,6 +277,21 @@ class VocabularyScreenTest {
 
         compose.onNodeWithText("Umweg, rodeo, Nueva").assertIsDisplayed()
         assertEquals(false, isEmpty)
+    }
+
+    private fun assertSameHeightAsHome(language: String) {
+        state = VocabularyUiState(LanguageUi("xx", language), VocabularyContent.Empty)
+        var isVocabulary by mutableStateOf(false)
+        compose.setContent {
+            if (isVocabulary) Screen() else AppTheme { HomeScreen(HomeUiState, SnackbarHostState()) }
+        }
+        val home = compose.onNodeWithText(HOME_MESSAGE).getUnclippedBoundsInRoot()
+
+        isVocabulary = true
+
+        val vocabulary = compose.onNodeWithText("Aún no tienes palabras en $language").getUnclippedBoundsInRoot()
+        assertEquals(home.top.value, vocabulary.top.value, 1f)
+        assertEquals(home.bottom.value, vocabulary.bottom.value, 1f)
     }
 
     private fun words(count: Int) = VocabularyContent.Words(List(count, ::item).toImmutableList())
