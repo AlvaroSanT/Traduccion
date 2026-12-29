@@ -25,14 +25,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.game.GameMode
+import com.translateme.alvaro.ui.components.AddButton
+import com.translateme.alvaro.ui.components.AddButtonHeight
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.AppSnackbarHost
 import com.translateme.alvaro.ui.components.DueWordsCard
-import com.translateme.alvaro.ui.components.EmptyState
 import com.translateme.alvaro.ui.components.FullScreenLoading
 import com.translateme.alvaro.ui.components.GameModeCard
 import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.MissingWordsCard
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
 import com.translateme.alvaro.ui.navigation.PracticeKey
@@ -64,6 +66,7 @@ fun PracticeScreen(
     Scaffold(
         modifier = Modifier.semantics { paneTitle = name },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
+        floatingActionButton = { if (!state.isLoading) AddButton(stringResource(R.string.practice_add_words), onAddWordsClick) },
     ) { padding ->
         if (state.isLoading) {
             FullScreenLoading(Modifier.padding(padding))
@@ -75,21 +78,15 @@ fun PracticeScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(if (LocalAppLayout.current == AppLayout.COMPACT) spacing.l else spacing.xl),
+                    .padding(if (LocalAppLayout.current == AppLayout.COMPACT) spacing.l else spacing.xl)
+                    // Para que el botón de añadir no tape el último modo.
+                    .padding(bottom = AddButtonHeight + spacing.l),
             verticalArrangement = Arrangement.spacedBy(spacing.m),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (state.dueCount > 0) DueWordsCard(state.dueCount, SecondaryContentWidth)
+            if (state.missingWords > 0) MissingWordsCard(state.missingWords, SecondaryContentWidth)
             GameModes(state, onModeClick)
-            if (state.missingWords > 0) {
-                EmptyState(
-                    icon = R.drawable.ic_menu_book,
-                    text = pluralStringResource(R.plurals.practice_missing_words, state.missingWords, state.missingWords),
-                    modifier = Modifier.padding(top = spacing.xl),
-                    actionText = stringResource(R.string.practice_add_words),
-                    onActionClick = onAddWordsClick,
-                )
-            }
         }
     }
 }

@@ -3,20 +3,16 @@ package com.translateme.alvaro.feature.vocabulary
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -37,7 +33,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
@@ -48,6 +43,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.ui.components.AddButton
+import com.translateme.alvaro.ui.components.AddButtonHeight
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.AppSnackbarHost
@@ -66,8 +63,6 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlin.math.roundToInt
-
-private val AddButtonHeight = 56.dp
 
 /** Lo que baja el icono de Ajustes en la barra de Perfil: los dos quedan a la misma distancia de arriba. */
 private val LanguageButtonTopMargin = 20.dp
@@ -115,7 +110,9 @@ fun VocabularyScreen(
                 .then(if (hidesBar) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier),
         topBar = { if (state.language != null) VocabularyTopBar(state.language, onLanguageClick, barState.takeIf { hidesBar }) },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
-        floatingActionButton = { if (state.content != VocabularyContent.Loading) AddButton(onAddClick) },
+        floatingActionButton = {
+            if (state.content != VocabularyContent.Loading) AddButton(stringResource(R.string.vocabulary_add), onAddClick)
+        },
     ) { padding ->
         when (state.content) {
             VocabularyContent.Loading -> {
@@ -209,21 +206,6 @@ private fun WordList(
         items(words, key = { it.id }) { word ->
             WordCard(word.term, word.translation, word.partOfSpeech, word.masteryLevel, languageCode, width)
         }
-    }
-}
-
-@Composable
-private fun AddButton(onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    ExtendedFloatingActionButton(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        containerColor = colors.primary,
-        contentColor = colors.onPrimary,
-    ) {
-        Icon(painterResource(R.drawable.ic_add), contentDescription = null)
-        Spacer(Modifier.width(LocalAppSpacing.current.s))
-        Text(stringResource(R.string.vocabulary_add), style = MaterialTheme.typography.labelLarge)
     }
 }
 

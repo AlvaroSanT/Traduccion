@@ -37,6 +37,20 @@ private val ModeIconSize = 40.dp
 fun DueWordsCard(
     count: Int,
     modifier: Modifier = Modifier,
+) = NoticeCard(R.drawable.ic_event_repeat, pluralStringResource(R.plurals.practice_due_words, count, count), modifier)
+
+/** Aviso de que aún no se puede jugar. Solo informa: no se puede tocar. */
+@Composable
+fun MissingWordsCard(
+    count: Int,
+    modifier: Modifier = Modifier,
+) = NoticeCard(R.drawable.ic_menu_book, pluralStringResource(R.plurals.practice_missing_words, count, count), modifier)
+
+@Composable
+private fun NoticeCard(
+    @DrawableRes icon: Int,
+    text: String,
+    modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val spacing = LocalAppSpacing.current
@@ -51,8 +65,8 @@ fun DueWordsCard(
             horizontalArrangement = Arrangement.spacedBy(spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(R.drawable.ic_event_repeat), contentDescription = null)
-            Text(pluralStringResource(R.plurals.practice_due_words, count, count), style = MaterialTheme.typography.titleMedium)
+            Icon(painterResource(icon), contentDescription = null)
+            Text(text, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -67,7 +81,7 @@ fun GameModeCard(
     enabled: Boolean = true,
 ) {
     val spacing = LocalAppSpacing.current
-    val colors = if (enabled) mode.colors() else disabledColors()
+    val colors = if (enabled) LocalAppColors.current.run { ColorPair(gameSurface, onGameSurface) } else disabledColors()
     Surface(
         onClick = onClick,
         modifier = modifier.semantics { role = Role.Button },
@@ -105,13 +119,6 @@ private val GameMode.icon: Int
         }
 
 @Composable
-private fun GameMode.colors(): ColorPair =
-    when (this) {
-        GameMode.SURVIVAL -> LocalAppColors.current.run { ColorPair(gameSurface, onGameSurface) }
-        GameMode.TIME_ATTACK -> MaterialTheme.colorScheme.run { ColorPair(secondaryContainer, onSecondaryContainer) }
-    }
-
-@Composable
 private fun disabledColors(): ColorPair {
     val color = MaterialTheme.colorScheme.onSurface
     return ColorPair(color.copy(alpha = DISABLED_CONTAINER_ALPHA), color.copy(alpha = DISABLED_CONTENT_ALPHA))
@@ -121,6 +128,12 @@ private fun disabledColors(): ColorPair {
 @Composable
 private fun DueWordsCardPreview() {
     AppTheme { Surface { DueWordsCard(count = 12, Modifier.padding(LocalAppSpacing.current.l)) } }
+}
+
+@ComponentPreviews
+@Composable
+private fun MissingWordsCardPreview() {
+    AppTheme { Surface { MissingWordsCard(count = 3, Modifier.padding(LocalAppSpacing.current.l)) } }
 }
 
 @ComponentPreviews
