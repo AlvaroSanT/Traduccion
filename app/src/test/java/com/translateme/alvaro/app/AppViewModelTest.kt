@@ -3,10 +3,11 @@ package com.translateme.alvaro.app
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.AccountRepository
 import com.translateme.alvaro.domain.account.FakeAccountRepository
-import com.translateme.alvaro.domain.account.ObserveSession
+import com.translateme.alvaro.domain.account.ObserveAppState
 import com.translateme.alvaro.domain.account.Session
 import com.translateme.alvaro.domain.account.SignInResult
 import com.translateme.alvaro.domain.common.FakeErrorReporter
+import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -24,6 +25,7 @@ class AppViewModelTest {
     val mainDispatcher = MainDispatcherRule()
 
     private val repository = FakeAccountRepository()
+    private val languages = FakeLanguageRepository().apply { active.value = mapOf(repository.googleSession.userId to "de") }
     private val reporter = FakeErrorReporter()
 
     @Test
@@ -38,11 +40,22 @@ class AppViewModelTest {
         }
 
     @Test
-    fun `con sesion se ven las cuatro secciones`() =
+    fun `con sesion e idioma activo se ven las cuatro secciones`() =
         runTest {
             repository.session.value = repository.googleSession
 
             assertEquals(AppUiState.Ready, collected(viewModel()).uiState.value)
+        }
+
+    @Test
+    fun `sin idioma activo se pide elegirlo, y al elegirlo se ven las cuatro secciones`() =
+        runTest {
+            repository.session.value = repository.guestSession
+            val viewModel = collected(viewModel())
+            assertEquals(AppUiState.NeedsLanguage, viewModel.uiState.value)
+
+            languages.active.value = mapOf(repository.guestSession.userId to "de")
+            assertEquals(AppUiState.Ready, viewModel.uiState.value)
         }
 
     @Test
@@ -71,7 +84,8 @@ class AppViewModelTest {
             assertEquals(1, reporter.reported.size)
         }
 
-    private fun viewModel(accountRepository: AccountRepository = repository) = AppViewModel(ObserveSession(accountRepository, reporter))
+    private fun viewModel(accountRepository: AccountRepository = repository) =
+        AppViewModel(ObserveAppState(accountRepository, languages, reporter))
 
     private fun TestScope.collected(viewModel: AppViewModel): AppViewModel {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
