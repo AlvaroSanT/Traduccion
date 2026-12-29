@@ -68,6 +68,27 @@ class MainBackStacksTest {
     }
 
     @Test
+    fun `Añadir abre un solo formulario aunque se toque dos veces`() {
+        backStacks.openWordForm()
+        backStacks.openWordForm()
+
+        assertEquals(listOf(VocabularyKey, WordFormKey()), backStacks.stacks.getValue(VocabularyKey).toList())
+    }
+
+    @Test
+    fun `cerrar el formulario dos veces no quita nada mas`() {
+        backStacks.openWordForm()
+
+        backStacks.closeWordForm()
+        assertEquals(VocabularyKey, backStacks.visibleKey)
+
+        backStacks.select(ProfileKey)
+        backStacks.open(SettingsKey)
+        backStacks.closeWordForm()
+        assertEquals(SettingsKey, backStacks.visibleKey)
+    }
+
+    @Test
     fun `volver a tocar el destino actual no cierra el formulario`() {
         backStacks.open(WordFormKey())
 
