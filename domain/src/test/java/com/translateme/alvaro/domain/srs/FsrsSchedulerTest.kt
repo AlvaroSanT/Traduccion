@@ -197,4 +197,12 @@ class FsrsSchedulerTest {
         assertEquals(2, states[1].reps)
         assertEquals(Duration.ofMinutes(5), states[2].interval())
     }
+
+    @Test
+    fun `la retención objetivo sale de la configuración y solo cambia el intervalo`() {
+        val state = play(0.0 to GOOD, 48.0 to GOOD).last()
+        val stricter = play(0.0 to GOOD, 48.0 to GOOD, scheduler = FsrsScheduler(SrsConfig(targetRetention = 0.95))).last()
+        assertTrue(stricter.interval() < state.interval())
+        assertEquals(state, stricter.copy(due = state.due))
+    }
 }

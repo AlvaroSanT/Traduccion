@@ -109,7 +109,7 @@ class FsrsScheduler(
     }
 
     private fun interval(stability: Double): Duration {
-        val days = Math.rint(stability / FACTOR * (TARGET_RETENTION.pow(1 / DECAY) - 1))
+        val days = Math.rint(stability / FACTOR * (config.targetRetention.pow(1 / DECAY) - 1))
         return Duration.ofDays(days.coerceIn(1.0, MAX_INTERVAL_DAYS).toLong())
     }
 
@@ -151,7 +151,6 @@ class FsrsScheduler(
 
         /** Hace que, tras tantos días como la estabilidad, la probabilidad de recordar sea 0,9. */
         val FACTOR = 0.9.pow(1 / DECAY) - 1
-        const val TARGET_RETENTION = 0.9
         const val MAX_INTERVAL_DAYS = 36_500.0
         const val MIN_STABILITY = 0.001
         const val MIN_DIFFICULTY = 1.0
