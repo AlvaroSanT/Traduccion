@@ -58,3 +58,14 @@ internal fun Word.toNewEntity(
     lapses = srs.lapses,
     fsrsState = srs.fsrsState,
 )
+
+internal fun WordEntity.withSrs(srs: SrsState) =
+    copy(
+        due = srs.due.toEpochMilli(),
+        lastReviewAt = srs.lastReviewAt?.toEpochMilli(),
+        stability = srs.stability,
+        difficulty = srs.difficulty,
+        reps = srs.reps,
+        lapses = srs.lapses,
+        fsrsState = srs.fsrsState,
+    )

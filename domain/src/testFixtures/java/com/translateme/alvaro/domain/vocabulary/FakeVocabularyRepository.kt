@@ -2,12 +2,13 @@ package com.translateme.alvaro.domain.vocabulary
 
 import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import java.time.Instant
 
 /** Guarda las palabras en memoria. A diferencia del real, no comprueba que exista el idioma de estudio. */
 class FakeVocabularyRepository : VocabularyRepository {
@@ -16,13 +17,6 @@ class FakeVocabularyRepository : VocabularyRepository {
         val word: Word,
     )
 
-    private data class Review(
-        val wordId: String,
-        val rating: Rating,
-        val at: Instant,
-    )
-
-    private val reviews = mutableListOf<Review>()
     private val words = MutableStateFlow(emptyList<Owned>())
 
     override fun observeWords(
@@ -43,18 +37,9 @@ class FakeVocabularyRepository : VocabularyRepository {
         languageCode: String,
     ): List<QueueCandidate> =
         observeWords(userId, languageCode).first().map { word ->
-            val correct = reviews.filter { it.wordId == word.id && it.rating == Rating.GOOD }
-            QueueCandidate(word, lastCorrectAt = correct.maxOfOrNull { it.at })
+            val correct = savedReviews.filter { it.wordId == word.id && it.rating == Rating.GOOD }
+            QueueCandidate(word, lastCorrectAt = correct.maxOfOrNull { it.reviewedAt })
         }
-
-    /** Un repaso ya guardado. No cambia el estado SRS de la palabra. */
-    fun addReview(
-        wordId: String,
-        rating: Rating,
-        at: Instant,
-    ) {
-        reviews += Review(wordId, rating, at)
-    }
 
     override suspend fun addWord(
         userId: String,
@@ -65,4 +50,29 @@ class FakeVocabularyRepository : VocabularyRepository {
             all + Owned(userId, word)
         }
     }
+
+    /** Los repasos guardados, de todas las palabras. */
+    var savedReviews = emptyList<ReviewLog>()
+        private set
+
+    override suspend fun addReviews(
+        userId: String,
+        reviews: List<ReviewLog>,
+        srsAfter: (Word, List<ReviewLog>) -> SrsState,
+    ) {
+        var newWords = words.value
+        var newReviews = savedReviews
+        for ((wordId, wordReviews) in reviews.groupBy { it.wordId }) {
+            val word = getWord(userId, wordId) ?: continue
+            val missing = wordReviews.filter { review -> newReviews.none { it.id == review.id } }
+            if (missing.isEmpty()) continue
+            newReviews = newReviews + missing
+            val srs = srsAfter(word, newReviews.filter { it.wordId == wordId })
+            newWords = newWords.map { if (it.word.id == wordId) it.copy(word = word.copy(srs = srs)) else it }
+        }
+        words.value = newWords
+        savedReviews = newReviews
+    }
+
+    fun deleteWord(id: String) = words.update { all -> all.filterNot { it.word.id == id } }
 }
