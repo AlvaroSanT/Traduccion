@@ -18,11 +18,14 @@ import com.translateme.alvaro.R
 import com.translateme.alvaro.feature.home.HomeRoute
 import com.translateme.alvaro.feature.profile.ProfileRoute
 import com.translateme.alvaro.ui.components.AppScaffold
+import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.labelRes
 import com.translateme.alvaro.ui.navigation.HomeKey
 import com.translateme.alvaro.ui.navigation.ProfileKey
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
+import com.translateme.alvaro.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
 
 /** Las cuatro pilas principales, con su navegación y los avisos entre pantallas. */
@@ -57,8 +60,10 @@ fun MainNavigation(
         isNavigationVisible = backStacks.visibleKey.showsMainNavigation,
         onSelect = backStacks::select,
     ) {
+        val layout = LocalAppLayout.current
         NavDisplay(
             entries = visibleEntries(entries, backStacks.selected),
+            sceneStrategies = remember(layout) { listOf(TwoPaneSceneStrategy(layout), BottomSheetSceneStrategy(layout)) },
             onBack = backStacks::goBack,
         )
     }
@@ -103,8 +108,19 @@ private fun mainEntry(
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> NavEntry(key) { HomeRoute(hiltViewModel(), snackbarHostState) }
+        VocabularyKey -> {
+            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) {
+                ProvisionalScreen(R.string.destination_vocabulary, snackbarHostState)
+            }
+        }
         ProfileKey -> NavEntry(key) { ProfileRoute(hiltViewModel(), { open(SettingsKey) }, snackbarHostState) }
         is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key.labelRes, snackbarHostState) }
         SettingsKey -> NavEntry(key) { ProvisionalScreen(R.string.settings, snackbarHostState) }
         else -> error("Falta la pantalla de $key")
     }
+
+@ScreenPreviews
+@Composable
+private fun MainNavigationScreenPreview() {
+    AppTheme { MainNavigation(remember { UserMessages() }) }
+}

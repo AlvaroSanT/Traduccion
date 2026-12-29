@@ -22,5 +22,7 @@
     <string name="profile_empty">Aquí verás tus amigos, tus últimas partidas y tus récords.</string>
     <string name="settings">Ajustes</string>
 
+    <string name="detail_empty">Selecciona una palabra o añade una nueva</string>
+
     <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
 </resources>

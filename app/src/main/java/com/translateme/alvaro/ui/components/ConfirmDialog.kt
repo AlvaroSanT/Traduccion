@@ -25,7 +25,9 @@ import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
 
 private val MaxWidth = 360.dp
-private const val SCRIM_ALPHA = 0.55f
+
+/** El velo de diálogos y sheets. */
+const val SCRIM_ALPHA = 0.55f
 
 @Immutable
 data class DialogAction(
