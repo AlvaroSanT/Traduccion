@@ -2,6 +2,7 @@ package com.translateme.alvaro.domain.vocabulary
 
 import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.srs.FsrsState
+import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsState
@@ -198,6 +199,53 @@ abstract class VocabularyRepositoryContract {
                 assertEquals(word(id = id), repository.getWord("ana", id))
             }
         }
+
+    @Test
+    fun `S3 cada palabra es candidata una sola vez, con su último acierto`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val words = listOf("acertada", "fallada", "sin repasos").map { word(id = it) }
+            words.forEach { repository.addWord("ana", it) }
+            val firstReview = Instant.parse("2026-01-03T10:00:00Z")
+            val lastCorrect = firstReview.plusSeconds(60)
+            givenReview("acertada", Rating.GOOD, lastCorrect)
+            givenReview("acertada", Rating.GOOD, firstReview)
+            givenReview("acertada", Rating.AGAIN, lastCorrect.plusSeconds(60))
+            givenReview("fallada", Rating.AGAIN, firstReview)
+
+            assertEquals(
+                listOf(
+                    QueueCandidate(words[0], lastCorrectAt = lastCorrect),
+                    QueueCandidate(words[1], lastCorrectAt = null),
+                    QueueCandidate(words[2], lastCorrectAt = null),
+                ),
+                repository.getQueueCandidates("ana", "de").sortedBy { it.word.id },
+            )
+        }
+
+    @Test
+    fun `M1 solo son candidatas las palabras del usuario y del idioma pedidos`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("ana", "fr")
+            givenStudyLanguage("luis", "de")
+            val expected = word(id = "1", languageCode = "de")
+            repository.addWord("ana", expected)
+            repository.addWord("ana", word(id = "2", languageCode = "fr"))
+            repository.addWord("luis", word(id = "3", languageCode = "de"))
+
+            assertEquals(listOf(QueueCandidate(expected, null)), repository.getQueueCandidates("ana", "de"))
+        }
+
+    /** Guarda un repaso de una palabra de Ana que ya existe, sin cambiar su estado SRS. */
+    private suspend fun givenReview(
+        wordId: String,
+        rating: Rating,
+        at: Instant,
+    ) = repository.addReviews(
+        "ana",
+        listOf(ReviewLog("$wordId-$at", wordId, rating, at, GameMode.SURVIVAL)),
+    ) { word, _ -> word.srs }
 
     private fun review(
         id: String,

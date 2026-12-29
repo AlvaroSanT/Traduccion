@@ -1,9 +1,12 @@
 package com.translateme.alvaro.domain.vocabulary
 
+import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -28,6 +31,15 @@ class FakeVocabularyRepository : VocabularyRepository {
         userId: String,
         id: String,
     ): Word? = words.value.find { it.userId == userId && it.word.id == id }?.word
+
+    override suspend fun getQueueCandidates(
+        userId: String,
+        languageCode: String,
+    ): List<QueueCandidate> =
+        observeWords(userId, languageCode).first().map { word ->
+            val correct = savedReviews.filter { it.wordId == word.id && it.rating == Rating.GOOD }
+            QueueCandidate(word, lastCorrectAt = correct.maxOfOrNull { it.reviewedAt })
+        }
 
     override suspend fun addWord(
         userId: String,

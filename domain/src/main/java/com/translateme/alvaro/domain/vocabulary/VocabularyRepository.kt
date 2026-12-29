@@ -1,5 +1,6 @@
 package com.translateme.alvaro.domain.vocabulary
 
+import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +18,12 @@ interface VocabularyRepository {
         userId: String,
         id: String,
     ): Word?
+
+    /** Las palabras no borradas de un idioma con su último acierto, una vez cada una y sin un orden concreto. */
+    suspend fun getQueueCandidates(
+        userId: String,
+        languageCode: String,
+    ): List<QueueCandidate>
 
     /** Guarda una palabra nueva. El idioma de estudio ya tiene que existir. */
     suspend fun addWord(

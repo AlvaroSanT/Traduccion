@@ -98,6 +98,18 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
             assertEquals(emptyList<ReviewLog>(), savedReviews("ana", "pendiente"))
         }
 
+    @Test
+    fun `las palabras borradas o pendientes de borrar no son candidatas`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            repository.addWord("ana", word(id = "1"))
+            val saved = checkNotNull(database.wordDao().get("ana", "1"))
+            database.wordDao().insert(saved.copy(id = "borrada", deletedAt = 5))
+            database.wordDao().insert(saved.copy(id = "pendiente", pendingDeletionAt = 5))
+
+            assertEquals(listOf("1"), repository.getQueueCandidates("ana", "de").map { it.word.id })
+        }
+
     /** Una palabra de Ana que ya está en la nube, sin nada pendiente. */
     private suspend fun givenSyncedWord(id: String) {
         givenStudyLanguage("ana", "de")
