@@ -151,7 +151,7 @@ private fun VocabularyTopBar(
                 }.onSizeChanged { hidingState.heightOffsetLimit = -it.height.toFloat() }
         }
     Box(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).then(hiding).fillMaxWidth(), Alignment.Center) {
-        Box(Modifier.padding(horizontal = sideMargin(), vertical = LocalAppSpacing.current.s).then(contentWidth())) {
+        Box(Modifier.padding(horizontal = sideMargin(), vertical = LocalAppSpacing.current.s).contentWidth()) {
             LanguageButton(language, onLanguageClick)
         }
     }
@@ -166,7 +166,7 @@ private fun WordList(
     val spacing = LocalAppSpacing.current
     val direction = LocalLayoutDirection.current
     val margin = sideMargin()
-    val width = contentWidth()
+    val width = Modifier.contentWidth()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding =
@@ -211,7 +211,8 @@ private fun AddButton(onClick: () -> Unit) {
 
 /** En `EXPANDED` la lista ya es un panel estrecho y lo ocupa entero. */
 @Composable
-private fun contentWidth(): Modifier = if (LocalAppLayout.current == AppLayout.EXPANDED) Modifier.fillMaxWidth() else SecondaryContentWidth
+private fun Modifier.contentWidth(): Modifier =
+    then(if (LocalAppLayout.current == AppLayout.EXPANDED) Modifier.fillMaxWidth() else SecondaryContentWidth)
 
 @Composable
 private fun sideMargin(): Dp = LocalAppSpacing.current.run { if (LocalAppLayout.current == AppLayout.COMPACT) l else xl }
