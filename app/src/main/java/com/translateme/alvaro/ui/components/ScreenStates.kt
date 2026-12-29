@@ -30,7 +30,10 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 
 private val MessageMaxWidth = 280.dp
 
-/** Icono, texto y acción opcional. Ocupa lo que mide: quien lo usa lo centra y le da scroll, como hace [FullScreen]. */
+/**
+ * Icono, texto y acción opcional. Ocupa lo que mide: quien lo usa lo centra y le da scroll, como hace [FullScreen].
+ * [minTextLines] reserva sitio para que un texto corto no cambie la altura del icono.
+ */
 @Composable
 fun EmptyState(
     @DrawableRes icon: Int,
@@ -38,6 +41,7 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onActionClick: () -> Unit = {},
+    minTextLines: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
     val spacing = LocalAppSpacing.current
@@ -52,7 +56,7 @@ fun EmptyState(
         ) {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(52.dp), tint = colors.primary)
         }
-        Message(text)
+        Message(text, minTextLines)
         if (actionText != null) SecondaryButton(actionText, onActionClick)
     }
 }
@@ -98,12 +102,16 @@ fun FullScreen(
 }
 
 @Composable
-private fun Message(text: String) {
+private fun Message(
+    text: String,
+    minLines: Int = 1,
+) {
     Text(
         text = text,
         modifier = Modifier.widthIn(max = MessageMaxWidth),
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
+        minLines = minLines,
         style = MaterialTheme.typography.bodyLarge,
     )
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +68,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlin.math.roundToInt
 
 private val AddButtonHeight = 56.dp
+
+/** Lo que baja el icono de Ajustes en la barra de Perfil: los dos quedan a la misma distancia de arriba. */
+private val LanguageButtonTopMargin = 20.dp
 
 /** [onEmptyChange] avisa de si el idioma no tiene palabras: con dos paneles, el estado vacío ocupa toda la ventana. */
 @Composable
@@ -119,7 +124,15 @@ fun VocabularyScreen(
 
             VocabularyContent.Empty -> {
                 FullScreen(Modifier.padding(padding)) {
-                    EmptyState(R.drawable.ic_menu_book, stringResource(R.string.vocabulary_empty, state.language?.displayName.orEmpty()))
+                    // Deja debajo el mismo hueco que ocupa la barra, y reserva dos líneas aunque el idioma sea corto:
+                    // así queda a la misma altura que en Inicio y Perfil.
+                    val statusBar = ScaffoldDefaults.contentWindowInsets.asPaddingValues().calculateTopPadding()
+                    EmptyState(
+                        icon = R.drawable.ic_menu_book,
+                        text = stringResource(R.string.vocabulary_empty, state.language?.displayName.orEmpty()),
+                        modifier = Modifier.padding(bottom = (padding.calculateTopPadding() - statusBar).coerceAtLeast(0.dp)),
+                        minTextLines = 2,
+                    )
                 }
             }
 
@@ -151,7 +164,12 @@ private fun VocabularyTopBar(
                 }.onSizeChanged { hidingState.heightOffsetLimit = -it.height.toFloat() }
         }
     Box(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).then(hiding).fillMaxWidth(), Alignment.Center) {
-        Box(Modifier.padding(horizontal = sideMargin(), vertical = LocalAppSpacing.current.s).contentWidth()) {
+        val margin = sideMargin()
+        Box(
+            Modifier
+                .padding(start = margin, top = LanguageButtonTopMargin, end = margin, bottom = LocalAppSpacing.current.s)
+                .contentWidth(),
+        ) {
             LanguageButton(language, onLanguageClick)
         }
     }
