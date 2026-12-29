@@ -1,5 +1,8 @@
 package com.translateme.alvaro.ui.components
 
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
@@ -21,7 +24,12 @@ enum class AppLayout {
     EXPANDED,
 }
 
-val LocalAppLayout = staticCompositionLocalOf<AppLayout> { error("Falta AppScaffold") }
+val LocalAppLayout = staticCompositionLocalOf<AppLayout> { error("Falta ProvideAppLayout") }
+
+/** Para las pilas que no usan [AppScaffold], que ya lo pone en la suya. */
+@Composable
+fun ProvideAppLayout(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalAppLayout provides appLayoutOf(currentWindowAdaptiveInfoV2().windowSizeClass), content)
 
 fun appLayoutOf(window: WindowSizeClass): AppLayout =
     when {

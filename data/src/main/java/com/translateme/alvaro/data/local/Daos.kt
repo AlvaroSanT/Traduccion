@@ -2,6 +2,7 @@ package com.translateme.alvaro.data.local
 
 import androidx.room3.Dao
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -11,6 +12,13 @@ import kotlinx.coroutines.flow.Flow
 internal interface UserDao {
     @Insert
     suspend fun insert(user: UserEntity)
+
+    /** Si ya existe, no la toca. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(user: UserEntity)
+
+    @Query("SELECT * FROM users WHERE id = :userId")
+    fun observe(userId: String): Flow<UserEntity?>
 
     /** Borra en cascada sus idiomas, palabras, repasos y estado de sincronización. */
     @Query("DELETE FROM users WHERE id = :userId")

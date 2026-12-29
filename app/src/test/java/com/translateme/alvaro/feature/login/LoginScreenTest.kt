@@ -33,6 +33,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** El nombre de la app en debug, que es la variante de los tests. */
+private const val APP_NAME = "TranslateMe Debug"
 private const val GOOGLE = "Continuar con Google"
 private const val GUEST = "Entrar como invitado"
 
@@ -49,7 +51,7 @@ class LoginScreenTest {
     fun `muestra el nombre y los dos botones, y cada uno envia su evento`() {
         show()
 
-        compose.onNodeWithText("TranslateMe").assertIsDisplayed()
+        compose.onNodeWithText(APP_NAME).assertIsDisplayed()
         compose.onNodeWithText(GOOGLE).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText(GUEST).assertHeightIsAtLeast(48.dp).performClick()
 
@@ -96,7 +98,7 @@ class LoginScreenTest {
     fun `en vertical los botones van debajo del nombre`() {
         show()
 
-        assertTrue(bounds("TranslateMe").bottom <= bounds(GOOGLE).top)
+        assertTrue(bounds(APP_NAME).bottom <= bounds(GOOGLE).top)
         assertTrue(bounds(GOOGLE).bottom <= bounds(GUEST).top)
     }
 
@@ -105,7 +107,7 @@ class LoginScreenTest {
     fun `con poco alto los botones van a la derecha del nombre`() {
         show()
 
-        assertTrue(bounds("TranslateMe").right <= bounds(GOOGLE).left)
+        assertTrue(bounds(APP_NAME).right <= bounds(GOOGLE).left)
         assertEquals(bounds(GOOGLE).left, bounds(GUEST).left)
     }
 

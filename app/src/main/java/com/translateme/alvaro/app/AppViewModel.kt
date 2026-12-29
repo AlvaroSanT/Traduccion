@@ -1,11 +1,17 @@
 package com.translateme.alvaro.app
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.translateme.alvaro.domain.account.ObserveSession
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
+
+private const val STOP_TIMEOUT_MILLIS = 5_000L
 
 /** Decide qué pila se ve. */
 sealed interface AppUiState {
@@ -23,7 +29,15 @@ sealed interface AppUiState {
 @HiltViewModel
 class AppViewModel
     @Inject
-    constructor() : ViewModel() {
-        // Fijo hasta que US-23 lo calcule a partir de la sesión y el idioma activo.
-        val uiState: StateFlow<AppUiState> = MutableStateFlow(AppUiState.Ready).asStateFlow()
+    constructor(
+        observeSession: ObserveSession,
+    ) : ViewModel() {
+        // Provisional: con cualquier sesión se ven las cuatro secciones, hasta que haya selección de idioma
+        // (US-30) y US-23 lo calcule también a partir del idioma activo.
+        val uiState: StateFlow<AppUiState> =
+            observeSession()
+                .map { session -> if (session == null) AppUiState.SignedOut else AppUiState.Ready }
+                // El error ya está informado: se conserva lo último que se veía.
+                .catch {}
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), AppUiState.Loading)
     }

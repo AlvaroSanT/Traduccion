@@ -20,7 +20,10 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = App::class, qualifiers = "es-rES-w411dp-h891dp-hdpi")
 class MainEntriesTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val firebase = FirebaseRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before

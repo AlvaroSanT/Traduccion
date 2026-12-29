@@ -31,12 +31,7 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
-                    when (state) {
-                        AppUiState.Ready -> MainNavigation(userMessages)
-
-                        // Sus pilas llegan con sus pantallas: US-20, US-22 y US-30.
-                        AppUiState.Loading, AppUiState.SignedOut, AppUiState.PreparingAccount, AppUiState.NeedsLanguage -> Unit
-                    }
+                    AppRoot(state, userMessages)
                 }
             }
         }
