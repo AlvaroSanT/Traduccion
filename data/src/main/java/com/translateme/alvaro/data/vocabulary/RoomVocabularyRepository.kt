@@ -1,5 +1,6 @@
 package com.translateme.alvaro.data.vocabulary
 
+import androidx.room3.withWriteTransaction
 import com.translateme.alvaro.data.local.AppDatabase
 import com.translateme.alvaro.data.local.ReviewLogDao
 import com.translateme.alvaro.data.local.WordDao
@@ -39,5 +40,18 @@ internal class RoomVocabularyRepository
             userId: String,
             reviews: List<ReviewLog>,
             srsAfter: (Word, List<ReviewLog>) -> SrsState,
-        ) = Unit
+        ) = database.withWriteTransaction {
+            for ((wordId, wordReviews) in reviews.groupBy { it.wordId }) {
+                val word = wordDao.get(userId, wordId) ?: continue
+                val rowIds = reviewLogDao.insertMissing(wordReviews.map { it.toNewEntity() })
+                if (rowIds.all { it == NOT_INSERTED }) continue
+                val srs = srsAfter(word.toDomain(), reviewLogDao.getForWord(userId, wordId).map { it.toDomain() })
+                wordDao.update(word.withSrs(srs).copy(pendingRevision = idGenerator.newId()))
+            }
+        }
+
+        private companion object {
+            /** Lo que devuelve Room por cada fila que ya existía. */
+            const val NOT_INSERTED = -1L
+        }
     }

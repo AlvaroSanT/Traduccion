@@ -47,7 +47,20 @@ class FakeVocabularyRepository : VocabularyRepository {
         userId: String,
         reviews: List<ReviewLog>,
         srsAfter: (Word, List<ReviewLog>) -> SrsState,
-    ) = Unit
+    ) {
+        var newWords = words.value
+        var newReviews = savedReviews
+        for ((wordId, wordReviews) in reviews.groupBy { it.wordId }) {
+            val word = getWord(userId, wordId) ?: continue
+            val missing = wordReviews.filter { review -> newReviews.none { it.id == review.id } }
+            if (missing.isEmpty()) continue
+            newReviews = newReviews + missing
+            val srs = srsAfter(word, newReviews.filter { it.wordId == wordId })
+            newWords = newWords.map { if (it.word.id == wordId) it.copy(word = word.copy(srs = srs)) else it }
+        }
+        words.value = newWords
+        savedReviews = newReviews
+    }
 
     fun deleteWord(id: String) = words.update { all -> all.filterNot { it.word.id == id } }
 }

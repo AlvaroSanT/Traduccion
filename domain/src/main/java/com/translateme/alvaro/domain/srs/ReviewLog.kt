@@ -17,4 +17,7 @@ data class ReviewLog(
 fun Scheduler.replay(
     createdAt: Instant,
     reviews: List<ReviewLog>,
-): SrsState = TODO()
+): SrsState =
+    reviews
+        .sortedWith(compareBy({ it.reviewedAt }, { it.id }))
+        .fold(SrsState.new(createdAt)) { state, it -> review(state, it.rating, it.reviewedAt) }
