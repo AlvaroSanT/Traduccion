@@ -37,7 +37,9 @@ class AppViewModel
         val uiState: StateFlow<AppUiState> =
             observeSession()
                 .map { session -> if (session == null) AppUiState.SignedOut else AppUiState.Ready }
-                // El error ya está informado: se conserva lo último que se veía.
-                .catch {}
+                // El error ya está informado: se conserva lo que se veía. Si aún no se veía nada, el login.
+                .catch { if (isLoading()) emit(AppUiState.SignedOut) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), AppUiState.Loading)
+
+        private fun isLoading() = uiState.value == AppUiState.Loading
     }

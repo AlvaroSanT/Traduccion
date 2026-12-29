@@ -60,20 +60,15 @@ class AppViewModelTest {
     @Test
     fun `si falla la lectura de la sesion se informa y se conserva lo que se veia`() =
         runTest {
-            val error = IllegalStateException()
-            val failing =
-                object : AccountRepository {
-                    override fun observeSession(): Flow<Session?> =
-                        flow {
-                            emit(repository.googleSession)
-                            throw error
-                        }
+            assertEquals(AppUiState.Ready, collected(viewModel(FailingRepository(repository.googleSession))).uiState.value)
+            assertEquals(1, reporter.reported.size)
+        }
 
-                    override suspend fun signInWithGoogle(idToken: String): SignInResult = error("No se usa")
-                }
-
-            assertEquals(AppUiState.Ready, collected(viewModel(failing)).uiState.value)
-            assertEquals(listOf<Throwable>(error), reporter.reported)
+    @Test
+    fun `si falla la primera lectura se ve el login, y no la splash para siempre`() =
+        runTest {
+            assertEquals(AppUiState.SignedOut, collected(viewModel(FailingRepository())).uiState.value)
+            assertEquals(1, reporter.reported.size)
         }
 
     private fun viewModel(accountRepository: AccountRepository = repository) = AppViewModel(ObserveSession(accountRepository, reporter))
@@ -82,4 +77,17 @@ class AppViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
+}
+
+/** Emite [sessions] y después falla. */
+private class FailingRepository(
+    private vararg val sessions: Session,
+) : AccountRepository {
+    override fun observeSession(): Flow<Session?> =
+        flow {
+            sessions.forEach { emit(it) }
+            throw IllegalStateException()
+        }
+
+    override suspend fun signInWithGoogle(idToken: String): SignInResult = error("No se usa")
 }
