@@ -44,6 +44,24 @@ class FirebaseAccountRepositoryTest {
         }
 
     @Test
+    fun `entrar como invitado crea la fila del usuario y su sesion`() =
+        runTest {
+            assertEquals(SignInResult.SignedIn, repository.signInAsGuest())
+
+            assertEquals(UserEntity("invitado", isGuest = true), database.userDao().observe("invitado").first())
+            assertEquals(Session("invitado", isGuest = true), repository.observeSession().first())
+        }
+
+    @Test
+    fun `como invitado y sin red el resultado es NoConnection y no hay sesion`() =
+        runTest {
+            auth.error = FirebaseNetworkException("sin red")
+
+            assertEquals(SignInResult.NoConnection, repository.signInAsGuest())
+            assertNull(repository.observeSession().first())
+        }
+
+    @Test
     fun `volver a entrar conserva los datos que ya tenia en el dispositivo`() =
         runTest {
             val language = StudyLanguageEntity("ana", "de", addedAt = 1, updatedAt = 1, isDirty = true, isDownloaded = true)
@@ -103,5 +121,10 @@ private class FakeAuthClient : AuthClient {
         error?.let { throw it }
         receivedTokens += idToken
         return AuthUser("ana", isAnonymous = false).also { currentUser.value = it }
+    }
+
+    override suspend fun signInAnonymously(): AuthUser {
+        error?.let { throw it }
+        return AuthUser("invitado", isAnonymous = true).also { currentUser.value = it }
     }
 }

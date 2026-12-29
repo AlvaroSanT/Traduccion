@@ -26,6 +26,8 @@ internal class FirebaseAuthClient
             val credential = GoogleAuthProvider.getCredential(idToken, null)
             return checkNotNull(auth.signInWithCredential(credential).await().user).toAuthUser()
         }
+
+        override suspend fun signInAnonymously(): AuthUser = checkNotNull(auth.signInAnonymously().await().user).toAuthUser()
     }
 
 private fun FirebaseUser.toAuthUser() = AuthUser(uid, isAnonymous)

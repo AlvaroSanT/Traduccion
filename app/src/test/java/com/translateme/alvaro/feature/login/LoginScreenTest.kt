@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.CheckConnection
 import com.translateme.alvaro.domain.account.FakeAccountRepository
+import com.translateme.alvaro.domain.account.SignInAsGuest
 import com.translateme.alvaro.domain.account.SignInWithGoogle
 import com.translateme.alvaro.domain.common.FakeConnectivity
 import com.translateme.alvaro.domain.common.FakeErrorReporter
@@ -138,7 +139,12 @@ class LoginRouteTest {
     private val repository = FakeAccountRepository()
     private val reporter = FakeErrorReporter()
     private val viewModel =
-        LoginViewModel(CheckConnection(FakeConnectivity()), SignInWithGoogle(repository, reporter), reporter)
+        LoginViewModel(
+            CheckConnection(FakeConnectivity()),
+            SignInWithGoogle(repository, reporter),
+            SignInAsGuest(repository, reporter),
+            reporter,
+        )
     private val requests = mutableListOf<CompletableDeferred<LoginEvent>>()
 
     @Test
@@ -156,6 +162,18 @@ class LoginRouteTest {
 
         assertEquals(repository.googleSession, repository.session.value)
         compose.onNodeWithText(GOOGLE).assertDoesNotExist()
+    }
+
+    @Test
+    fun `tocar invitado inicia la sesion sin abrir la hoja de cuentas`() {
+        show()
+
+        compose.onNodeWithText(GUEST).performClick()
+        compose.waitForIdle()
+
+        assertEquals(repository.guestSession, repository.session.value)
+        assertEquals(0, requests.size)
+        compose.onNodeWithText(GUEST).assertDoesNotExist()
     }
 
     @Test

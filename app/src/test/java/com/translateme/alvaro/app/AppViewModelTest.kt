@@ -90,4 +90,6 @@ private class FailingRepository(
         }
 
     override suspend fun signInWithGoogle(idToken: String): SignInResult = error("No se usa")
+
+    override suspend fun signInAsGuest(): SignInResult = error("No se usa")
 }

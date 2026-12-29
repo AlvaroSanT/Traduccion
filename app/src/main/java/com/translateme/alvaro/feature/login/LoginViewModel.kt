@@ -3,6 +3,7 @@ package com.translateme.alvaro.feature.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.account.CheckConnection
+import com.translateme.alvaro.domain.account.SignInAsGuest
 import com.translateme.alvaro.domain.account.SignInResult
 import com.translateme.alvaro.domain.account.SignInWithGoogle
 import com.translateme.alvaro.domain.common.ErrorReporter
@@ -51,6 +52,7 @@ class LoginViewModel
     constructor(
         private val checkConnection: CheckConnection,
         private val signInWithGoogle: SignInWithGoogle,
+        private val signInAsGuest: SignInAsGuest,
         private val errorReporter: ErrorReporter,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(LoginUiState())
@@ -62,9 +64,8 @@ class LoginViewModel
                     ifConnected { _uiState.update { it.copy(launchGoogleRequest = true, message = null) } }
                 }
 
-                // Provisional: con conexión no hace nada hasta US-21.
                 LoginEvent.GuestClicked -> {
-                    ifConnected {}
+                    ifConnected { signIn { signInAsGuest() } }
                 }
 
                 LoginEvent.GoogleRequestLaunched -> {
@@ -72,7 +73,7 @@ class LoginViewModel
                 }
 
                 is LoginEvent.GoogleCredentialReceived -> {
-                    signIn(event.idToken)
+                    signIn { signInWithGoogle(event.idToken) }
                 }
 
                 LoginEvent.GoogleRequestCancelled -> {}
@@ -94,10 +95,12 @@ class LoginViewModel
 
         private fun ifConnected(action: () -> Unit) = if (checkConnection()) action() else show(LoginMessage.NO_CONNECTION)
 
-        private fun signIn(idToken: String) {
+        private fun signIn(authenticate: suspend () -> SignInResult) {
+            // Un segundo toque antes de que se oculten los botones no debe crear otro usuario.
+            if (_uiState.value.isLoading) return
             _uiState.update { it.copy(isLoading = true, message = null) }
             viewModelScope.launch {
-                when (signInWithGoogle(idToken)) {
+                when (authenticate()) {
                     // Sigue cargando: al cambiar la sesión, la raíz sustituye el login.
                     SignInResult.SignedIn -> Unit
 

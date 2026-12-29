@@ -33,9 +33,13 @@ internal class FirebaseAccountRepository
                 emitAll(userDao.observe(user.id).map { row -> row?.let { Session(it.id, it.isGuest) } })
             }
 
-        override suspend fun signInWithGoogle(idToken: String): SignInResult =
+        override suspend fun signInWithGoogle(idToken: String): SignInResult = signIn { authClient.signInWithGoogle(idToken) }
+
+        override suspend fun signInAsGuest(): SignInResult = signIn(authClient::signInAnonymously)
+
+        private suspend fun signIn(authenticate: suspend () -> AuthUser): SignInResult =
             try {
-                createIfMissing(authClient.signInWithGoogle(idToken))
+                createIfMissing(authenticate())
                 SignInResult.SignedIn
             } catch (_: FirebaseNetworkException) {
                 SignInResult.NoConnection
