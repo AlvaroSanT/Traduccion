@@ -89,6 +89,22 @@ class MainBackStacksTest {
     }
 
     @Test
+    fun `abrir otra palabra desde el formulario lo sustituye`() {
+        backStacks.openWordForm()
+
+        backStacks.replaceWordForm("1")
+
+        assertEquals(listOf(VocabularyKey, WordFormKey("1")), backStacks.stacks.getValue(VocabularyKey).toList())
+    }
+
+    @Test
+    fun `si el formulario ya se ha cerrado no abre otra palabra`() {
+        backStacks.replaceWordForm("1")
+
+        assertEquals(VocabularyKey, backStacks.visibleKey)
+    }
+
+    @Test
     fun `volver a tocar el destino actual no cierra el formulario`() {
         backStacks.open(WordFormKey())
 

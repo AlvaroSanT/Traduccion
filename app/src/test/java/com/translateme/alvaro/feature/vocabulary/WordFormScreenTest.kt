@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -166,6 +167,29 @@ class WordFormScreenTest {
         val error = compose.onNodeWithText("Algo ha fallado. Inténtalo de nuevo.").assertIsDisplayed()
         error.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
         assertTrue(error.getUnclippedBoundsInRoot().bottom <= compose.onNodeWithText("Guardar").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `el aviso de duplicado dice cual es y deja abrirla o cancelar`() {
+        state = WordFormUiState(canSave = true, dialog = WordFormDialog.Duplicate("1", "Umweg", "rodeo"))
+        show()
+
+        compose.onNodeWithText("Ya tienes esta palabra").assertIsDisplayed()
+        compose.onNodeWithText("«Umweg» → «rodeo»").assertIsDisplayed()
+        compose.onNodeWithText("Abrir").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Cancelar").assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals(listOf(WordFormEvent.OpenDuplicateClicked, WordFormEvent.DialogDismissed), events)
+    }
+
+    @Test
+    fun `al editar lo dice el titulo, y el teclado no se abre solo`() {
+        state = WordFormUiState(isEditing = true)
+        show()
+
+        compose.onNodeWithText("Editar palabra").assertIsDisplayed()
+        compose.onNodeWithText("Nueva palabra").assertDoesNotExist()
+        field("Término").assertIsNotFocused()
     }
 
     @Test
