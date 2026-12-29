@@ -1,0 +1,17 @@
+package com.translateme.alvaro.domain.language
+
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+
+/** Los idiomas de estudio. Todo se pide para un usuario: nunca devuelve los de otro. */
+interface LanguageRepository {
+    /** El código del idioma activo. `null` si no ha elegido ninguno o si su vocabulario aún no se ha descargado. */
+    fun observeActiveLanguage(userId: String): Flow<String?>
+
+    /** Pasa a ser el activo. Si no era uno de sus idiomas de estudio, lo crea. */
+    suspend fun selectLanguage(
+        userId: String,
+        languageCode: String,
+        now: Instant,
+    )
+}

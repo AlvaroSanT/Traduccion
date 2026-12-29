@@ -8,13 +8,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
+import androidx.test.espresso.Espresso
 import com.translateme.alvaro.ui.theme.AppTheme
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +55,27 @@ class AppRootTest {
         compose.onNodeWithText("Continuar con Google").assertDoesNotExist()
         listOf("Inicio", "Práctica", "Perfil").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
         compose.onNode(hasText("Vocabulario") and isSelected()).assertIsDisplayed()
+    }
+
+    @Test
+    fun `sin idioma se elige uno, y al elegirlo se abre Vocabulario sin poder volver atras`() {
+        val activity = compose.activity
+        state = AppUiState.NeedsLanguage
+        compose.runOnUiThread { activity.setContent { AppTheme { AppRoot(state, activity.userMessages) } } }
+        compose.onNodeWithText("¿Qué idioma estás aprendiendo?").assertIsDisplayed()
+        compose.onNodeWithText("Inicio").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Buscar idioma").performTextInput("aleman")
+        compose.onNodeWithText("Alemán").assertIsDisplayed()
+        compose.onNodeWithText("Francés").assertDoesNotExist()
+
+        state = AppUiState.Ready
+
+        compose.onNodeWithText("¿Qué idioma estás aprendiendo?").assertDoesNotExist()
+        compose.onNode(hasText("Vocabulario") and isSelected()).assertIsDisplayed()
+
+        Espresso.pressBackUnconditionally()
+
+        assertTrue(activity.isFinishing)
     }
 
     @Test

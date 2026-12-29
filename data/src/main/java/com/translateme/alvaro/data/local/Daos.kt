@@ -33,6 +33,23 @@ internal interface StudyLanguageDao {
     @Insert
     suspend fun insert(language: StudyLanguageEntity)
 
+    /** Si ya existe, no lo toca. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(language: StudyLanguageEntity)
+
+    @Query("UPDATE study_languages SET updatedAt = :updatedAt, isDirty = 1 WHERE userId = :userId AND languageCode = :languageCode")
+    suspend fun markSelected(
+        userId: String,
+        languageCode: String,
+        updatedAt: Long,
+    )
+
+    @Query("SELECT * FROM study_languages WHERE userId = :userId AND languageCode = :languageCode")
+    fun observe(
+        userId: String,
+        languageCode: String,
+    ): Flow<StudyLanguageEntity?>
+
     @Query("SELECT * FROM study_languages WHERE userId = :userId")
     fun observeAll(userId: String): Flow<List<StudyLanguageEntity>>
 }
