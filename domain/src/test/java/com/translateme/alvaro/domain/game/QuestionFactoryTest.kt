@@ -99,7 +99,13 @@ class QuestionFactoryTest {
             assertEquals(queue, questions.map { it.word })
             questions.forEach { question ->
                 assertEquals(4, question.options.size)
-                assertEquals(4, question.options.map(normalized::getValue).toSet().size)
+                assertEquals(
+                    4,
+                    question.options
+                        .map(normalized::getValue)
+                        .toSet()
+                        .size,
+                )
             }
         }
     }
