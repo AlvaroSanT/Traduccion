@@ -1,5 +1,6 @@
 package com.translateme.alvaro.app
 
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -7,18 +8,27 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.espresso.Espresso
+import com.translateme.alvaro.ui.theme.AppTheme
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** La app de verdad, con su grafo de Hilt: cada destino abre su pantalla con su ViewModel. */
+/** La app de verdad, con su grafo de Hilt y una sesión simulada: cada destino abre su pantalla con su ViewModel. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = App::class, qualifiers = "es-rES-w411dp-h891dp-hdpi")
 class MainEntriesTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun signIn() =
+        compose.runOnUiThread {
+            val activity = compose.activity
+            activity.setContent { AppTheme { AppRoot(AppUiState.Ready, activity.userMessages) } }
+        }
 
     @Test
     fun `tocar Inicio abre su pantalla`() {
