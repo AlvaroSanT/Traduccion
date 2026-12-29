@@ -2,6 +2,7 @@ package com.translateme.alvaro.data.vocabulary
 
 import com.translateme.alvaro.data.local.WordDao
 import com.translateme.alvaro.domain.common.IdGenerator
+import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,11 @@ internal class RoomVocabularyRepository
             userId: String,
             id: String,
         ): Word? = wordDao.get(userId, id)?.toDomain()
+
+        override suspend fun getQueueCandidates(
+            userId: String,
+            languageCode: String,
+        ): List<QueueCandidate> = emptyList()
 
         override suspend fun addWord(
             userId: String,
