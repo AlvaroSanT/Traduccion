@@ -5,6 +5,11 @@ sealed interface AddWordResult {
         val id: String,
     ) : AddWordResult
 
+    /** Ya había una igual y no se ha guardado nada. */
+    data class Duplicate(
+        val existing: Word,
+    ) : AddWordResult
+
     /** Qué le pasa a cada campo, o `null` si es válido. */
     data class Invalid(
         val term: FieldProblem?,

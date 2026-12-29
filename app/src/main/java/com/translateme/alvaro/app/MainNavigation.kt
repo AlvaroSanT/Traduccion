@@ -126,7 +126,9 @@ internal fun mainEntry(
     backStacks: MainBackStacks,
     onVocabularyEmptyChange: (Boolean) -> Unit,
     vocabularyViewModel: @Composable () -> VocabularyViewModel = { hiltViewModel() },
-    wordFormViewModel: @Composable () -> WordFormViewModel = { hiltViewModel() },
+    wordFormViewModel: @Composable (wordId: String?) -> WordFormViewModel = { wordId ->
+        hiltViewModel<WordFormViewModel, WordFormViewModel.Factory> { it.create(wordId) }
+    },
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
@@ -146,10 +148,10 @@ internal fun mainEntry(
             }
         }
 
-        // De momento, solo palabras nuevas: editar llega con US-47.
+        // De momento, editar solo se abre desde el aviso de duplicado y no guarda: el resto llega con US-47.
         is WordFormKey -> {
             NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + BottomSheetSceneStrategy.bottomSheet()) {
-                WordFormRoute(wordFormViewModel(), onClose = backStacks::closeWordForm)
+                WordFormRoute(wordFormViewModel(key.wordId), onClose = backStacks::closeWordForm, onOpenWord = backStacks::replaceWordForm)
             }
         }
 

@@ -24,6 +24,9 @@ data class Word(
     val srs: SrsState,
 )
 
+/** Si son la misma para el usuario: con otra traducción sería otra. No compara el idioma. */
+fun Word.isSameWordAs(other: Word): Boolean = normalizedTerm == other.normalizedTerm && normalizedTranslation == other.normalizedTranslation
+
 /** Una palabra sin repasos, con sus formas normalizadas. No valida los textos: eso lo hace [WordRules]. */
 fun newWord(
     id: String,
