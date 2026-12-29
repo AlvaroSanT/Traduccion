@@ -59,6 +59,14 @@
           }
         },
         {
+          "client_id": "370199715558-42mkvunhlrjnn76v5qi83kjv2red2gcj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.translateme.alvaro.debug",
+            "certificate_hash": "3d9b69b12cce23b612bce68e73afca5cacafd73c"
+          }
+        },
+        {
           "client_id": "370199715558-biv378aha9245uhj9jlff6dt4nrbksdo.apps.googleusercontent.com",
           "client_type": 3
         }
