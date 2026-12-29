@@ -1,8 +1,10 @@
 package com.translateme.alvaro.data.local
 
 import androidx.room3.Dao
+import androidx.room3.Embedded
 import androidx.room3.Insert
 import androidx.room3.Query
+import com.translateme.alvaro.domain.srs.Rating
 import kotlinx.coroutines.flow.Flow
 
 // Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas.
@@ -48,7 +50,25 @@ internal interface WordDao {
         userId: String,
         id: String,
     ): WordEntity?
+
+    /** Las palabras de un idioma con la hora de su último repaso con [rating]. */
+    @Query(
+        "SELECT *, (SELECT MAX(reviewedAt) FROM review_logs WHERE wordId = words.id AND rating = :rating) AS lastRatedAt " +
+            "FROM words WHERE userId = :userId AND languageCode = :languageCode " +
+            "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
+    )
+    suspend fun getAllWithLastRating(
+        userId: String,
+        languageCode: String,
+        rating: Rating,
+    ): List<WordWithLastRating>
 }
+
+internal data class WordWithLastRating(
+    @Embedded val word: WordEntity,
+    /** `null` si no tiene ningún repaso con esa valoración. */
+    val lastRatedAt: Long?,
+)
 
 @Dao
 internal interface ReviewLogDao {
