@@ -176,7 +176,7 @@ class WordFormScreenTest {
 
         compose.onNodeWithText("Ya tienes esta palabra").assertIsDisplayed()
         compose.onNodeWithText("«Umweg» → «rodeo»").assertIsDisplayed()
-        compose.onNodeWithText("Abrir").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Editar").assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText("Cancelar").assertHeightIsAtLeast(48.dp).performClick()
 
         assertEquals(listOf(WordFormEvent.OpenDuplicateClicked, WordFormEvent.DialogDismissed), events)

@@ -218,7 +218,7 @@ class WordFormViewModelTest {
         }
 
     @Test
-    fun `Abrir en el aviso de duplicado pide abrir la palabra que ya estaba`() =
+    fun `Editar en el aviso de duplicado pide abrir la palabra que ya estaba`() =
         runTest {
             givenWord(id = "1", term = "Umweg", translation = "rodeo")
             val viewModel = collected(filled())

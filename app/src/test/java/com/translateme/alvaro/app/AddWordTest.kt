@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -160,7 +162,7 @@ class AddWordTest {
     }
 
     @Test
-    fun `guardar una palabra repetida avisa, y Abrir lleva a editar la que ya estaba`() {
+    fun `guardar una palabra repetida avisa, y Editar lleva a editar la que ya estaba`() {
         show()
         compose.onNodeWithText("Añadir").performClick()
         save("Umweg", "rodeo", type = "Sustantivo")
@@ -172,7 +174,7 @@ class AddWordTest {
         field(" umweg").assertIsDisplayed()
 
         compose.onNodeWithText("Guardar").performClick()
-        compose.onNodeWithText("Abrir").performClick()
+        compose.onNodeWithText("Editar").performClick()
         compose.waitForIdle()
 
         assertEditing("Umweg", "rodeo", "Sustantivo")
@@ -183,17 +185,34 @@ class AddWordTest {
 
     @Test
     @Config(qualifiers = TABLET)
-    fun `con dos paneles, Abrir cambia el formulario por el de la palabra que ya estaba`() {
+    fun `con dos paneles, Editar cambia el formulario por el de la palabra que ya estaba`() {
         show()
         repeat(2) {
             compose.onNodeWithText("Añadir").performClick()
             save("Umweg", "rodeo", type = "Sustantivo")
         }
 
-        compose.onNodeWithText("Abrir").performClick()
+        compose.onNodeWithText("Editar").performClick()
         compose.waitForIdle()
 
         assertEditing("Umweg", "rodeo", "Sustantivo")
+    }
+
+    @Test
+    fun `Editar palabra sale entero, con Guardar a la vista y sin parada a media altura`() {
+        show()
+        repeat(2) {
+            compose.onNodeWithText("Añadir").performClick()
+            save("Umweg", "rodeo", type = "Sustantivo")
+        }
+
+        compose.onNodeWithText("Editar").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Editar palabra").assertIsDisplayed()
+        val save = compose.onNodeWithText("Guardar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$save", save.bottom <= 891.dp)
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse)).assertDoesNotExist()
     }
 
     private fun assertEditing(
