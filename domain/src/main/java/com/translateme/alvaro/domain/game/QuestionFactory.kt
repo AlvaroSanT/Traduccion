@@ -4,16 +4,6 @@ import com.translateme.alvaro.domain.common.IdGenerator
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlin.random.Random
 
-data class Question(
-    /** Empieza en 1 y no cuenta las palabras saltadas. */
-    val number: Int,
-    val word: Word,
-    val options: List<String>,
-    val correctIndex: Int,
-    /** El id de su `ReviewLog`, para que guardar dos veces no lo duplique. */
-    val reviewId: String,
-)
-
 /** Prepara las preguntas de una partida. Todo el azar está aquí: después, la partida es determinista. */
 class QuestionFactory(
     private val random: Random,
