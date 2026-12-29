@@ -40,7 +40,7 @@ class LicensesContentTest {
         val all = content.libraries + content.fonts
 
         assertEquals("Sin licencia", emptyList<String>(), all.filter { it.licenses.isEmpty() }.map { it.id })
-        // Google no deja copiar las condiciones del SDK de Android. Para las demás, falta su fichero en app/aboutlibraries/licenses.
+        // Las condiciones del SDK de Android se enlazan. Si aparece otra, falta su fichero en app/aboutlibraries/licenses.
         val linked = all.flatMap { it.licenses }.filter { it.text == null }.toSet()
         assertEquals(listOf("https://developer.android.com/studio/terms.html"), linked.map { it.url })
     }
