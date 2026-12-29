@@ -3,7 +3,10 @@ package com.translateme.alvaro.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,9 +26,11 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.srs.MasteryLevel
@@ -107,6 +112,46 @@ class ComponentsTest {
         show { PartOfSpeech.entries.forEach { PartOfSpeechChip(it, selected = false, onClick = {}) } }
 
         listOf("Sustantivo", "Verbo", "Adjetivo", "Adverbio", "Otro").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
+    fun `la tarjeta de palabra ensena sus datos y mide 68 dp como minimo`() {
+        show { WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de", Modifier.testTag("card")) }
+
+        compose.onNodeWithTag("card").assertHeightIsAtLeast(68.dp).assertIsDisplayed()
+    }
+
+    @Test
+    fun `TalkBack lee la tarjeta como un solo elemento, con el termino en el idioma de estudio`() {
+        show { WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de") }
+
+        val node = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(1)[0]
+        val text = node.fetchSemanticsNode().config[SemanticsProperties.Text].single()
+
+        assertEquals("Umweg, rodeo, Sustantivo, En repaso", text.text)
+        val span = text.spanStyles.single { it.item.localeList != null }
+        assertEquals(LocaleList("de"), span.item.localeList)
+        assertEquals("Umweg", text.text.substring(span.start, span.end))
+    }
+
+    @Test
+    fun `una palabra sin tipo no lo menciona`() {
+        show { WordCard("Umweg", "rodeo", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de") }
+
+        compose.onNodeWithText("Umweg, rodeo, Nueva").assertIsDisplayed()
+    }
+
+    @Test
+    fun `el boton de idioma dice cual esta activo, avisa y mide 48 dp como minimo`() {
+        show { LanguageButton(LanguageUi("de", "Alemán"), onClick = { events += "Alemán" }) }
+
+        compose
+            .onNodeWithText("Alemán")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(listOf("Alemán"), events)
     }
 
     @Test
