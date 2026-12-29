@@ -37,7 +37,9 @@ fun WordCard(
     partOfSpeech: PartOfSpeech?,
     masteryLevel: MasteryLevel,
     languageCode: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
 ) {
     val spacing = LocalAppSpacing.current
     val typography = MaterialTheme.typography
@@ -90,14 +92,15 @@ private fun WordCardPreview() {
                 modifier = Modifier.padding(LocalAppSpacing.current.l),
                 verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s),
             ) {
-                WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de")
-                WordCard("doch", "sí", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de")
+                WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de", onClick = {})
+                WordCard("doch", "sí", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de", onClick = {})
                 WordCard(
                     term = "guten Morgen",
                     translation = "buenos días",
                     partOfSpeech = PartOfSpeech.OTHER,
                     masteryLevel = MasteryLevel.LEARNING,
                     languageCode = "de",
+                    onClick = {},
                 )
             }
         }

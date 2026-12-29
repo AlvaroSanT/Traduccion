@@ -47,6 +47,11 @@ internal class RoomVocabularyRepository
             word: Word,
         ) = wordDao.insert(word.toNewEntity(userId, pendingRevision = idGenerator.newId()))
 
+        override suspend fun updateWord(
+            userId: String,
+            word: Word,
+        ): Boolean = false
+
         override suspend fun addReviews(
             userId: String,
             reviews: List<ReviewLog>,

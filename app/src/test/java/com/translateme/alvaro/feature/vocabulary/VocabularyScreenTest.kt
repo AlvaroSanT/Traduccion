@@ -13,11 +13,13 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -70,6 +72,7 @@ class VocabularyScreenTest {
     private val german = LanguageUi("de", "Alemán")
     private val clicks = mutableListOf<String>()
     private val events = mutableListOf<VocabularyEvent>()
+    private var selectedWordId by mutableStateOf<String?>(null)
     private var state by mutableStateOf(VocabularyUiState(german, words(50)))
 
     @Test
@@ -118,6 +121,35 @@ class VocabularyScreenTest {
         listOf("Alemán", "Añadir").forEach { compose.onNodeWithText(it).assertHeightIsAtLeast(48.dp).performClick() }
 
         assertEquals(listOf("idioma", "añadir", "idioma", "añadir"), clicks)
+    }
+
+    @Test
+    fun `tocar una palabra dice cual es`() {
+        show()
+
+        compose.onNodeWithText("palabra2, word", substring = true).assertHeightIsAtLeast(48.dp).performClick()
+
+        assertEquals(listOf("palabra 2"), clicks)
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w1280dp-h800dp-land-hdpi")
+    fun `con dos paneles resalta la palabra abierta`() {
+        selectedWordId = "2"
+        show()
+
+        compose.onNode(isSelected()).assertTextContains("palabra2, word", substring = true)
+
+        selectedWordId = null
+        compose.onNode(isSelected()).assertDoesNotExist()
+    }
+
+    @Test
+    fun `con el formulario en un sheet no resalta ninguna`() {
+        selectedWordId = "2"
+        show()
+
+        compose.onNode(isSelected()).assertDoesNotExist()
     }
 
     @Test
@@ -265,7 +297,15 @@ class VocabularyScreenTest {
         compose.setContent {
             AppTheme {
                 ProvideAppLayout {
-                    VocabularyRoute(viewModel, { isEmpty = it }, onLanguageClick = {}, onAddClick = {}, remember { SnackbarHostState() })
+                    VocabularyRoute(
+                        viewModel = viewModel,
+                        onEmptyChange = { isEmpty = it },
+                        onLanguageClick = {},
+                        onAddClick = {},
+                        onWordClick = {},
+                        selectedWordId = null,
+                        snackbarHostState = remember { SnackbarHostState() },
+                    )
                 }
             }
         }
@@ -303,7 +343,15 @@ class VocabularyScreenTest {
     private fun Screen() =
         AppTheme {
             ProvideAppLayout {
-                VocabularyScreen(state, events::add, { clicks += "idioma" }, { clicks += "añadir" }, remember { SnackbarHostState() })
+                VocabularyScreen(
+                    state = state,
+                    onEvent = events::add,
+                    onLanguageClick = { clicks += "idioma" },
+                    onAddClick = { clicks += "añadir" },
+                    onWordClick = { clicks += "palabra $it" },
+                    selectedWordId = selectedWordId,
+                    snackbarHostState = remember { SnackbarHostState() },
+                )
             }
         }
 }

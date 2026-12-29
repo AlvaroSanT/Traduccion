@@ -48,6 +48,9 @@ class MainBackStacks(
         if (visibleKey !is WordFormKey) open(WordFormKey())
     }
 
+    /** Abre el formulario de una palabra. Si ya hay uno abierto, lo sustituye. */
+    fun openWord(wordId: String) = Unit
+
     /** Cambia el formulario abierto por el de otra palabra. Si ya no hay ninguno abierto, no hace nada. */
     fun replaceWordForm(wordId: String) {
         if (visibleKey is WordFormKey) selectedStack[selectedStack.lastIndex] = WordFormKey(wordId)

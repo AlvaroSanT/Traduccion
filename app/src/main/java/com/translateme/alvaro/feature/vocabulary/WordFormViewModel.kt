@@ -13,6 +13,7 @@ import com.translateme.alvaro.domain.vocabulary.AddWordResult
 import com.translateme.alvaro.domain.vocabulary.FieldProblem
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.WordRules
 import dagger.assisted.Assisted
@@ -56,6 +57,9 @@ sealed interface WordFormDialog {
 sealed interface WordFormResult {
     data object Close : WordFormResult
 
+    /** Al guardar ya no estaba: se cierra y se avisa fuera, porque el sheet taparía el aviso. */
+    data object WordDeleted : WordFormResult
+
     data class OpenWord(
         val id: String,
     ) : WordFormResult
@@ -86,6 +90,7 @@ class WordFormViewModel
         /** Sin él es una palabra nueva. */
         @Assisted private val wordId: String?,
         private val addWord: AddWord,
+        private val updateWord: UpdateWord,
         private val getWord: GetWord,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {

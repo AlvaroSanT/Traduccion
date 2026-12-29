@@ -80,5 +80,6 @@
     <string name="detail_empty">Selecciona una palabra o añade una nueva</string>
 
     <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
+    <string name="message_word_deleted">Esta palabra se ha borrado en otro dispositivo</string>
     <string name="message_unexpected_error">Algo ha fallado. Inténtalo de nuevo.</string>
 </resources>

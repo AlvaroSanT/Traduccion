@@ -78,6 +78,31 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
         }
 
     @Test
+    fun `una palabra editada queda marcada para subir`() =
+        runTest {
+            givenSyncedWord("1")
+
+            repository.updateWord("ana", word(id = "1", term = "Haus"))
+
+            val word = checkNotNull(database.wordDao().get("ana", "1"))
+            assertTrue(word.isContentDirty)
+            assertEquals("revision-2", word.pendingRevision)
+            assertEquals("subida", word.remoteRevision)
+        }
+
+    @Test
+    fun `una palabra borrada o pendiente de borrar no se edita`() =
+        runTest {
+            givenSyncedWord("1")
+            val saved = checkNotNull(database.wordDao().get("ana", "1"))
+            database.wordDao().insert(saved.copy(id = "borrada", deletedAt = 5))
+            database.wordDao().insert(saved.copy(id = "pendiente", pendingDeletionAt = 5))
+
+            assertFalse(repository.updateWord("ana", word(id = "borrada", term = "Haus")))
+            assertFalse(repository.updateWord("ana", word(id = "pendiente", term = "Haus")))
+        }
+
+    @Test
     fun `D3 una palabra borrada o pendiente de borrar no recibe repasos`() =
         runTest {
             givenSyncedWord("1")

@@ -12,6 +12,7 @@ import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
@@ -43,6 +44,9 @@ class WordFormViewModelTest {
 
     /** Lo que pasa antes de guardar. */
     private var onAdd: suspend () -> Unit = {}
+
+    /** Lo que pasa antes de guardar los cambios de una palabra. */
+    private var onUpdate: suspend () -> Unit = {}
 
     @Test
     fun `empieza vacio y sin poder guardar`() =
@@ -249,6 +253,95 @@ class WordFormViewModelTest {
             assertEquals(WordFormResult.Close, collected(viewModel(wordId = "1")).uiState.value.result)
         }
 
+    @Test
+    fun `al editar, Guardar solo se activa si hay cambios y son validos`() =
+        runTest {
+            val viewModel = collected(editing())
+
+            listOf(viewModel.termField to "Umweg", viewModel.translationField to "rodeo").forEach { (field, original) ->
+                listOf("otro" to true, "" to false, "a".repeat(31) to false, " $original " to false, original to false)
+                    .forEach { (text, canSave) ->
+                        write(field, text)
+                        assertEquals("«$text» en vez de «$original»", canSave, viewModel.uiState.value.canSave)
+                    }
+            }
+
+            listOf(PartOfSpeech.VERB to true, PartOfSpeech.VERB to true, PartOfSpeech.NOUN to false, PartOfSpeech.NOUN to true)
+                .forEach { (type, canSave) ->
+                    viewModel.onEvent(WordFormEvent.PartOfSpeechToggled(type))
+                    runCurrent()
+                    assertEquals("${viewModel.uiState.value.partOfSpeech}", canSave, viewModel.uiState.value.canSave)
+                }
+        }
+
+    @Test
+    fun `al editar, guardar cambia la palabra, no añade otra, y pide cerrar`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "desvío")
+
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            val saved = saved().single()
+            assertEquals(listOf("1", "Umweg", "desvío", PartOfSpeech.NOUN), saved.run { listOf(id, term, translation, partOfSpeech) })
+            assertEquals(0, addings)
+            assertEquals(WordFormResult.Close, viewModel.uiState.value.result)
+            assertFalse(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `al editar, si coincide con otra palabra avisa y no guarda`() =
+        runTest {
+            givenWord(id = "2", term = "Umweg", translation = "desvío")
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "Desvío")
+
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            assertEquals(WordFormDialog.Duplicate("2", "Umweg", "desvío"), viewModel.uiState.value.dialog)
+            assertEquals(setOf("rodeo", "desvío"), saved().map { it.translation }.toSet())
+
+            viewModel.onEvent(WordFormEvent.OpenDuplicateClicked)
+            runCurrent()
+            assertEquals(WordFormResult.OpenWord("2"), viewModel.uiState.value.result)
+        }
+
+    @Test
+    fun `si al guardar la palabra ya se habia borrado, lo dice y no la vuelve a crear`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "desvío")
+            vocabulary.deleteWord("1")
+
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            assertEquals(WordFormResult.WordDeleted, viewModel.uiState.value.result)
+            assertEquals(emptyList<Word>(), saved())
+        }
+
+    @Test
+    fun `al editar, si falla sigue abierto con los cambios y se puede reintentar`() =
+        runTest {
+            onUpdate = { throw IllegalStateException() }
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "desvío")
+
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            val expected = WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN, canSave = true, saveFailed = true)
+            assertEquals(expected, viewModel.uiState.value)
+            assertEquals("desvío", viewModel.translationField.text.toString())
+        }
+
+    private suspend fun editing(): WordFormViewModel {
+        givenWord(id = "1", term = "Umweg", translation = "rodeo", partOfSpeech = PartOfSpeech.NOUN)
+        return viewModel(wordId = "1")
+    }
+
     private suspend fun givenWord(
         id: String,
         term: String,
@@ -269,11 +362,20 @@ class WordFormViewModelTest {
                     onAdd()
                     vocabulary.addWord(userId, word)
                 }
+
+                override suspend fun updateWord(
+                    userId: String,
+                    word: Word,
+                ): Boolean {
+                    onUpdate()
+                    return vocabulary.updateWord(userId, word)
+                }
             }
         val reporter = FakeErrorReporter()
         val addWord =
             AddWord(accounts, languages, repository, { Locale.forLanguageTag("es") }, { "id" }, Clock.systemUTC(), reporter)
-        return WordFormViewModel(wordId, addWord, GetWord(accounts, repository, reporter), SavedStateHandle())
+        val updateWord = UpdateWord(accounts, repository, { Locale.forLanguageTag("es") }, Clock.systemUTC(), reporter)
+        return WordFormViewModel(wordId, addWord, updateWord, GetWord(accounts, repository, reporter), SavedStateHandle())
     }
 
     private fun filled() =

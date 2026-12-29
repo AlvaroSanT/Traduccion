@@ -51,6 +51,11 @@ class FakeVocabularyRepository : VocabularyRepository {
         }
     }
 
+    override suspend fun updateWord(
+        userId: String,
+        word: Word,
+    ): Boolean = false
+
     /** Los repasos guardados, de todas las palabras. */
     var savedReviews = emptyList<ReviewLog>()
         private set
