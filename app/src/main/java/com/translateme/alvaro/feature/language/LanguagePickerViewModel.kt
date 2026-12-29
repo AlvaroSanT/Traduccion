@@ -10,6 +10,9 @@ import com.translateme.alvaro.domain.language.SelectLanguageResult
 import com.translateme.alvaro.domain.language.SelectStudyLanguage
 import com.translateme.alvaro.ui.components.LanguageUi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +34,7 @@ fun interface InterfaceLocale {
 
 data class LanguagePickerUiState(
     /** Los que coinciden con la búsqueda. */
-    val allLanguages: List<LanguageUi> = emptyList(),
+    val allLanguages: ImmutableList<LanguageUi> = persistentListOf(),
     val hasNoResults: Boolean = false,
     val showUnexpectedError: Boolean = false,
 )
@@ -64,13 +67,13 @@ class LanguagePickerViewModel
                 emitAll(
                     combine(snapshotFlow { searchField.text.toString() }, showUnexpectedError) { query, showError ->
                         val matches = languages.matching(query, locale)
-                        LanguagePickerUiState(matches, hasNoResults = matches.isEmpty(), showUnexpectedError = showError)
+                        LanguagePickerUiState(matches.toImmutableList(), hasNoResults = matches.isEmpty(), showUnexpectedError = showError)
                     },
                 )
             }.stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                LanguagePickerUiState(availableLanguages(interfaceLocale.get())),
+                LanguagePickerUiState(availableLanguages(interfaceLocale.get()).toImmutableList()),
             )
 
         fun onEvent(event: LanguagePickerEvent) {

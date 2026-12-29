@@ -45,6 +45,7 @@ import com.translateme.alvaro.ui.components.SearchField
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.drop
 
 @Composable
@@ -164,6 +165,7 @@ private fun NoResults(query: String) =
 private val previewLanguages =
     listOf("af" to "Afrikáans", "sq" to "Albanés", "de" to "Alemán", "ar" to "Árabe", "bn" to "Bengalí", "be" to "Bielorruso")
         .map { (code, name) -> LanguageUi(code, name) }
+        .toImmutableList()
 
 @ScreenPreviews
 @Composable

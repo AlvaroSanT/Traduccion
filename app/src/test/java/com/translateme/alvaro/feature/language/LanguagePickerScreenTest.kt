@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,7 +44,7 @@ class LanguagePickerScreenTest {
 
     private val searchField = TextFieldState()
     private val events = mutableListOf<LanguagePickerEvent>()
-    private var state by mutableStateOf(LanguagePickerUiState(List(58) { LanguageUi("code$it", "Idioma $it") }))
+    private var state by mutableStateOf(LanguagePickerUiState(List(58) { LanguageUi("code$it", "Idioma $it") }.toImmutableList()))
 
     @Test
     fun `muestra el titulo, la busqueda y los idiomas, sin flecha de volver ni Tus idiomas`() {
@@ -72,7 +73,7 @@ class LanguagePickerScreenTest {
         show()
 
         compose.onNodeWithContentDescription(SEARCH).performTextInput("klingon ")
-        state = LanguagePickerUiState(emptyList(), hasNoResults = true)
+        state = LanguagePickerUiState(hasNoResults = true)
 
         compose.onNodeWithText("Ningún idioma coincide con «klingon»").assertIsDisplayed()
         compose.onNodeWithText("Todos los idiomas").assertDoesNotExist()
