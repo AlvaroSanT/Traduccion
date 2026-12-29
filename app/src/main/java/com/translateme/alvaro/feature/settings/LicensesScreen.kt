@@ -54,13 +54,13 @@ fun LicensesRoute(
     LicensesScreen(content, onBackClick, snackbarHostState)
 }
 
-/** Sin [content], todavía se está leyendo: la lista espera entera, para que al rotar no pierda su posición. */
+/** Sin [content], todavía se está leyendo. */
 @Composable
 fun LicensesScreen(
     content: LicensesContent?,
     onBackClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
-) = SecondaryScreen(stringResource(R.string.licenses), onBackClick, snackbarHostState) {
+) = SecondaryScreen(stringResource(R.string.licenses), onBackClick, snackbarHostState, isLoading = content == null) {
     if (content != null) {
         item { SectionTitle(stringResource(R.string.licenses_translation_providers)) }
         items(providers) { ProviderCard(stringResource(it)) }

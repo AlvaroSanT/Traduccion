@@ -109,12 +109,12 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `las acciones miden 48 dp como minimo`() {
+    fun `las filas miden 56 dp como minimo y la flecha 48`() {
         show(GOOGLE_SESSION.copy(isGuest = true))
 
         val rows = compose.onAllNodes(hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
         rows.assertCountEquals(4)
-        repeat(4) { rows[it].assertHeightIsAtLeast(48.dp) }
+        repeat(4) { rows[it].assertHeightIsAtLeast(56.dp) }
         compose.onNodeWithContentDescription("Atrás").assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
     }
 

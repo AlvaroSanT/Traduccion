@@ -2,6 +2,9 @@ package com.translateme.alvaro.feature.settings
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -97,7 +100,26 @@ class LicensesScreenTest {
     }
 
     @Test
-    fun `mientras se cargan se ve el titulo y se puede volver`() {
+    fun `al recrear la pantalla la lista conserva su posicion aunque el contenido tarde en llegar`() {
+        val many = CONTENT.copy(libraries = List(100) { LibraryUi("id$it", "Biblioteca $it", null, listOf(APACHE)) })
+        // Como en LicensesRoute: cada vez que se crea la pantalla, empieza sin contenido.
+        lateinit var content: MutableState<LicensesContent?>
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            content = remember { mutableStateOf(null) }
+            Screen(content.value)
+        }
+        compose.runOnIdle { content.value = many }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Biblioteca 60"))
+
+        restoration.emulateSavedInstanceStateRestore()
+        compose.runOnIdle { content.value = many }
+
+        compose.onNodeWithText("Biblioteca 60").assertIsDisplayed()
+    }
+
+    @Test
+    fun `mientras se cargan TalkBack anuncia la pantalla y se puede volver`() {
         compose.setContent { Screen(content = null) }
 
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Licencias y atribuciones")).assertExists()
@@ -107,10 +129,10 @@ class LicensesScreenTest {
     }
 
     @Test
-    fun `cada biblioteca mide 48 dp como minimo`() {
+    fun `cada biblioteca mide 56 dp como minimo`() {
         show()
 
-        listOf("Onest 2.001", "Biblioteca A 1.2.3", "Biblioteca B").forEach { compose.onNodeWithText(it).assertHeightIsAtLeast(48.dp) }
+        listOf("Onest 2.001", "Biblioteca A 1.2.3", "Biblioteca B").forEach { compose.onNodeWithText(it).assertHeightIsAtLeast(56.dp) }
     }
 
     @Test

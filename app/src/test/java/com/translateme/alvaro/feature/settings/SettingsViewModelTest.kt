@@ -10,7 +10,7 @@ class SettingsViewModelTest {
     @Test
     fun `muestra la version de la app`() {
         assertEquals("0.1.0", state.versionName)
-        assertEquals(7, state.versionCode)
+        assertEquals(7L, state.versionCode)
     }
 
     @Test

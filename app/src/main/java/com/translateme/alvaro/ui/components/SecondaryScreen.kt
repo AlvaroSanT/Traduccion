@@ -38,6 +38,8 @@ val SecondaryContentWidth = Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth
 /**
  * Pantalla secundaria: flecha para volver, título y una lista con scroll.
  * El título va en la lista y no en la barra, que tiene un alto fijo y lo cortaría con la fuente grande.
+ *
+ * Con [isLoading] no hay lista, ni siquiera el título: con menos elementos perdería la posición guardada al rotar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +47,7 @@ fun SecondaryScreen(
     title: String,
     onBackClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    isLoading: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
     val spacing = LocalAppSpacing.current
@@ -63,6 +66,7 @@ fun SecondaryScreen(
         },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
     ) { padding ->
+        if (isLoading) return@Scaffold
         val direction = LocalLayoutDirection.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

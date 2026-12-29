@@ -10,7 +10,7 @@ import javax.inject.Inject
 
 data class AppVersion(
     val name: String,
-    val code: Int,
+    val code: Long,
 )
 
 /** Sin [language] o con [wordCount] a cero, no hay vocabulario que borrar. */
@@ -19,7 +19,7 @@ data class SettingsUiState(
     val wordCount: Int = 0,
     val isGuest: Boolean = false,
     val versionName: String = "",
-    val versionCode: Int = 0,
+    val versionCode: Long = 0,
 )
 
 sealed interface SettingsEvent {

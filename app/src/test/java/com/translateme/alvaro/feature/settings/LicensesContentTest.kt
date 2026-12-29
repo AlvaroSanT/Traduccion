@@ -44,4 +44,27 @@ class LicensesContentTest {
         val linked = all.flatMap { it.licenses }.filter { it.text == null }.toSet()
         assertEquals(listOf("https://developer.android.com/studio/terms.html"), linked.map { it.url })
     }
+
+    @Test
+    fun `ningun texto es una plantilla sin rellenar`() {
+        val texts = (content.libraries + content.fonts).flatMap { it.licenses }.mapNotNull { it.text }
+
+        assertTrue(texts.none { "<<" in it || "<year>" in it })
+    }
+
+    /** El texto de la BSD lleva el copyright de su autor. Si otra biblioteca la usa, necesita su propio fichero. */
+    @Test
+    fun `la BSD con el copyright de Google solo la lleva protobuf`() {
+        val bsd = content.libraries.filter { library -> library.licenses.any { it.name.startsWith("BSD") } }
+
+        assertEquals(listOf("androidx.datastore:datastore-preferences-external-protobuf"), bsd.map { it.id })
+        assertTrue(
+            bsd
+                .single()
+                .licenses
+                .single()
+                .text!!
+                .contains("Copyright 2008 Google Inc."),
+        )
+    }
 }
