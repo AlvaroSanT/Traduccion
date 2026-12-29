@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
@@ -165,15 +166,18 @@ private fun Fields(
         label = stringResource(R.string.word_form_term),
         modifier = Modifier.focusRequester(termFocus),
         errorMessage = state.termError?.text(),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardOptions = fieldKeyboard(ImeAction.Next),
     )
     AppTextField(
         state = translationField,
         label = stringResource(R.string.word_form_translation),
         errorMessage = state.translationError?.text(),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = fieldKeyboard(ImeAction.Done),
     )
 }
+
+/** El teclado propone la primera letra en mayúscula, pero se puede quitar: lo escrito no se cambia. */
+private fun fieldKeyboard(imeAction: ImeAction) = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = imeAction)
 
 @Composable
 private fun FieldError.text(): String =
