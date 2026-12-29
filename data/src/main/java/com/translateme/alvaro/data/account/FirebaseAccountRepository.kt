@@ -41,5 +41,7 @@ internal class FirebaseAccountRepository
                 SignInResult.NoConnection
             }
 
+        override suspend fun signInAsGuest(): SignInResult = TODO()
+
         private suspend fun createIfMissing(user: AuthUser) = userDao.insertIfMissing(UserEntity(user.id, user.isAnonymous))
     }

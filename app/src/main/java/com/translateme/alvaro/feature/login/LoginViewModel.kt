@@ -3,6 +3,7 @@ package com.translateme.alvaro.feature.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.account.CheckConnection
+import com.translateme.alvaro.domain.account.SignInAsGuest
 import com.translateme.alvaro.domain.account.SignInResult
 import com.translateme.alvaro.domain.account.SignInWithGoogle
 import com.translateme.alvaro.domain.common.ErrorReporter
@@ -51,6 +52,7 @@ class LoginViewModel
     constructor(
         private val checkConnection: CheckConnection,
         private val signInWithGoogle: SignInWithGoogle,
+        private val signInAsGuest: SignInAsGuest,
         private val errorReporter: ErrorReporter,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(LoginUiState())

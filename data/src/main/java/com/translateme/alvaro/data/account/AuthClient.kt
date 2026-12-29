@@ -13,4 +13,6 @@ internal interface AuthClient {
     fun observeUser(): Flow<AuthUser?>
 
     suspend fun signInWithGoogle(idToken: String): AuthUser
+
+    suspend fun signInAnonymously(): AuthUser
 }

@@ -3,6 +3,7 @@ package com.translateme.alvaro.feature.login
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.CheckConnection
 import com.translateme.alvaro.domain.account.FakeAccountRepository
+import com.translateme.alvaro.domain.account.SignInAsGuest
 import com.translateme.alvaro.domain.account.SignInResult
 import com.translateme.alvaro.domain.account.SignInWithGoogle
 import com.translateme.alvaro.domain.common.FakeConnectivity
@@ -20,7 +21,12 @@ class LoginViewModelTest {
     private val connectivity = FakeConnectivity()
     private val reporter = FakeErrorReporter()
     private val viewModel =
-        LoginViewModel(CheckConnection(connectivity), SignInWithGoogle(repository, reporter), reporter)
+        LoginViewModel(
+            CheckConnection(connectivity),
+            SignInWithGoogle(repository, reporter),
+            SignInAsGuest(repository, reporter),
+            reporter,
+        )
 
     private val state get() = viewModel.uiState.value
 
@@ -58,6 +64,34 @@ class LoginViewModelTest {
         // Sigue cargando: la raíz sustituye el login al cambiar la sesión, y así no se ven los botones entretanto.
         answer.complete(SignInResult.SignedIn)
         assertEquals(LoginUiState(isLoading = true), state)
+    }
+
+    @Test
+    fun `al tocar invitado carga hasta que se inicia la sesion, sin pedir otro usuario`() {
+        val answer = CompletableDeferred<SignInResult>()
+        var attempts = 0
+        repository.guestSignIn = {
+            attempts++
+            answer.await()
+        }
+
+        repeat(2) { viewModel.onEvent(LoginEvent.GuestClicked) }
+        assertEquals(LoginUiState(isLoading = true), state)
+        assertEquals(1, attempts)
+
+        answer.complete(SignInResult.SignedIn)
+        assertEquals(LoginUiState(isLoading = true), state)
+    }
+
+    @Test
+    fun `si falla la entrada como invitado vuelve al login con el aviso, y se puede reintentar`() {
+        repository.guestSignIn = { throw IllegalStateException() }
+        viewModel.onEvent(LoginEvent.GuestClicked)
+        assertEquals(LoginUiState(message = LoginMessage.AUTH_FAILED), state)
+
+        repository.guestSignIn = { SignInResult.NoConnection }
+        viewModel.onEvent(LoginEvent.GuestClicked)
+        assertEquals(LoginUiState(message = LoginMessage.NO_CONNECTION), state)
     }
 
     @Test
