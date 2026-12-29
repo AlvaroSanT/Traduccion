@@ -11,7 +11,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
@@ -74,7 +73,7 @@ class PracticeTest {
         openPractice("uno", "Uno", "dos", "tres")
         compose.onNodeWithText("Supervivencia").assertIsNotEnabled()
 
-        compose.onNodeWithText("Añadir palabras").performScrollTo().performClick()
+        compose.onNodeWithText("Añadir palabras").performClick()
 
         compose.onNode(hasText("Nueva palabra") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNodeWithText("Vocabulario").assertIsSelected()

@@ -1,6 +1,7 @@
 package com.translateme.alvaro.feature.practice
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,13 +11,15 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -31,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val SURVIVAL = "Supervivencia"
 private const val TIME_ATTACK = "Contrarreloj"
@@ -41,6 +45,7 @@ private const val EXPANDED = "es-rES-w1280dp-h800dp-land-hdpi"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PracticeScreenTest {
     @get:Rule
     val compose = createComposeRule()
@@ -78,7 +83,33 @@ class PracticeScreenTest {
 
         assertEquals(listOf<Any>(GameMode.SURVIVAL, GameMode.TIME_ATTACK), clicks)
         compose.onNodeWithText("Necesitas", substring = true).assertDoesNotExist()
-        compose.onNodeWithText(ADD_WORDS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `los modos tienen el mismo color`() {
+        show()
+
+        val (survival, timeAttack) = listOf(SURVIVAL, TIME_ATTACK).map { compose.onNodeWithText(it).captureToImage().toPixelMap() }
+        // Un punto del fondo, a media altura y junto al borde derecho: ahí no hay icono ni texto.
+        assertEquals(survival[survival.width - 20, survival.height / 2], timeAttack[timeAttack.width - 20, timeAttack.height / 2])
+    }
+
+    @Test
+    fun `el boton de añadir palabras esta siempre, abajo a la derecha`() {
+        show()
+
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val button =
+            compose
+                .onNodeWithText(ADD_WORDS)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(56.dp)
+                .getUnclippedBoundsInRoot()
+        assertEquals("Margen derecho", 16f, (root.right - button.right).value, 1f)
+        assertEquals("Margen de abajo", 16f, (root.bottom - button.bottom).value, 1f)
+        compose.onNodeWithText(ADD_WORDS).performClick()
+
+        assertEquals(listOf<Any>(ADD_WORDS), clicks)
     }
 
     @Test
@@ -92,12 +123,8 @@ class PracticeScreenTest {
                 .assertIsNotEnabled()
                 .performClick()
         }
-        compose.onNodeWithText("Necesitas 1 palabra más para jugar").performScrollTo().assertIsDisplayed()
-        compose
-            .onNodeWithText(ADD_WORDS)
-            .performScrollTo()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
+        compose.onNodeWithText("Necesitas 1 palabra más para jugar").assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithText(ADD_WORDS).assertIsDisplayed().performClick()
 
         assertEquals(listOf<Any>(ADD_WORDS), clicks)
     }
@@ -107,6 +134,19 @@ class PracticeScreenTest {
         show(missingWords = 3)
 
         compose.onNodeWithText("Necesitas 3 palabras más para jugar").assertExists()
+    }
+
+    @Test
+    fun `el aviso de que faltan palabras es como el de repasar, encima de los modos`() {
+        show(dueCount = 2, missingWords = 1)
+
+        val due = compose.onNodeWithText("Tienes", substring = true).getUnclippedBoundsInRoot()
+        val missing = compose.onNodeWithText("Necesitas", substring = true).getUnclippedBoundsInRoot()
+        assertEquals(due.left, missing.left)
+        assertEquals(due.width, missing.width)
+        assertEquals(due.height, missing.height)
+        assertTrue(missing.top >= due.bottom)
+        assertTrue(missing.bottom <= modeBounds().first().top)
     }
 
     @Test
@@ -156,10 +196,13 @@ class PracticeScreenTest {
 
     @Test
     @Config(qualifiers = "es-rES-w640dp-h200dp-land-hdpi", fontScale = 2f)
-    fun `con poco alto y la fuente al 200 se llega a Añadir palabras con scroll`() {
+    fun `con poco alto y la fuente al 200 el boton no tapa el final de los modos`() {
         show(dueCount = 12, missingWords = 1)
 
-        compose.onNodeWithText(ADD_WORDS).performScrollTo().assertIsDisplayed()
+        compose.onRoot().performTouchInput { repeat(5) { swipeUp() } }
+
+        val button = compose.onNodeWithText(ADD_WORDS).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText(TIME_ATTACK).getUnclippedBoundsInRoot().bottom <= button.top)
     }
 
     private fun assertModesInARow() {
