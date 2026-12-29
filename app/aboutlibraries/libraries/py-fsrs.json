@@ -1,0 +1,11 @@
+{
+  "uniqueId": "py-fsrs",
+  "name": "py-fsrs",
+  "artifactVersion": "6.3.4",
+  "description": "",
+  "website": "https://github.com/open-spaced-repetition/py-fsrs",
+  "developers": [],
+  "licenses": [
+    "py-fsrs-MIT"
+  ]
+}
