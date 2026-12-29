@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "370199715558",
+    "project_id": "translateme-4cba7",
+    "storage_bucket": "translateme-4cba7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:370199715558:android:6fc3a09cfa35392f826527",
+        "android_client_info": {
+          "package_name": "com.translateme.alvaro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDww5igJYTcTttAyoxamCfzJQptKSsk5nM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
