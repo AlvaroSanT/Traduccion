@@ -108,11 +108,7 @@ private fun mainEntry(
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> NavEntry(key) { HomeRoute(hiltViewModel(), snackbarHostState) }
-        VocabularyKey -> {
-            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) {
-                ProvisionalScreen(R.string.destination_vocabulary, snackbarHostState)
-            }
-        }
+        is VocabularyKey -> NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { ProvisionalScreen(key.labelRes, snackbarHostState) }
         ProfileKey -> NavEntry(key) { ProfileRoute(hiltViewModel(), { open(SettingsKey) }, snackbarHostState) }
         is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key.labelRes, snackbarHostState) }
         SettingsKey -> NavEntry(key) { ProvisionalScreen(R.string.settings, snackbarHostState) }
