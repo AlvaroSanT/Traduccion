@@ -1,5 +1,6 @@
 package com.translateme.alvaro.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
@@ -9,10 +10,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -27,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.translateme.alvaro.domain.account.FakeAccountRepository
@@ -35,10 +41,14 @@ import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.Word
+import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
 import com.translateme.alvaro.feature.vocabulary.WordFormEvent
+import com.translateme.alvaro.feature.vocabulary.WordFormUiState
 import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
@@ -51,12 +61,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowViewRootImpl
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
@@ -72,8 +84,16 @@ private class Vocabulary {
     private val spanish = Locale.forLanguageTag("es")
 
     val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
-    val addWord =
+    private val addWord =
         AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, Clock.systemUTC(), reporter)
+    private val getWord = GetWord(accounts, words, reporter)
+
+    suspend fun add(word: Word) = words.addWord("guest", word)
+
+    fun form(
+        wordId: String?,
+        savedState: SavedStateHandle,
+    ) = WordFormViewModel(wordId, addWord, getWord, savedState)
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -142,6 +162,73 @@ class AddWordTest {
     }
 
     @Test
+    fun `guardar una palabra repetida avisa, y Editar lleva a editar la que ya estaba`() {
+        show()
+        compose.onNodeWithText("Añadir").performClick()
+        save("Umweg", "rodeo", type = "Sustantivo")
+        compose.onNodeWithText("Añadir").performClick()
+        save(" umweg", "Rodeo")
+
+        compose.onNodeWithText("Ya tienes esta palabra").assertIsDisplayed()
+        compose.onNodeWithText("Cancelar").performClick()
+        field(" umweg").assertIsDisplayed()
+
+        compose.onNodeWithText("Guardar").performClick()
+        compose.onNodeWithText("Editar").performClick()
+        compose.waitForIdle()
+
+        assertEditing("Umweg", "rodeo", "Sustantivo")
+        compose.onNodeWithContentDescription("Cerrar").performClick()
+        compose.onNodeWithText("Editar palabra").assertDoesNotExist()
+        compose.onNodeWithText("Umweg, rodeo, Sustantivo, Nueva").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `con dos paneles, Editar cambia el formulario por el de la palabra que ya estaba`() {
+        show()
+        repeat(2) {
+            compose.onNodeWithText("Añadir").performClick()
+            save("Umweg", "rodeo", type = "Sustantivo")
+        }
+
+        compose.onNodeWithText("Editar").performClick()
+        compose.waitForIdle()
+
+        assertEditing("Umweg", "rodeo", "Sustantivo")
+    }
+
+    @Test
+    fun `Editar palabra sale entero, con Guardar a la vista y sin parada a media altura`() {
+        show()
+        repeat(2) {
+            compose.onNodeWithText("Añadir").performClick()
+            save("Umweg", "rodeo", type = "Sustantivo")
+        }
+
+        compose.onNodeWithText("Editar").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Editar palabra").assertIsDisplayed()
+        val save = compose.onNodeWithText("Guardar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$save", save.bottom <= 891.dp)
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse)).assertDoesNotExist()
+    }
+
+    private fun assertEditing(
+        term: String,
+        translation: String,
+        type: String,
+    ) {
+        compose.onNodeWithText("Editar palabra").assertIsDisplayed()
+        compose.onNodeWithText("Nueva palabra").assertDoesNotExist()
+        field("Término").assertTextContains(term)
+        field("Traducción").assertTextContains(translation)
+        compose.onNodeWithText(type).assertIsSelected()
+        compose.onNodeWithText("Guardar").assertIsNotEnabled()
+    }
+
+    @Test
     fun `con el teclado abierto se ven los dos campos y Guardar encima de el`() {
         show()
         compose.onNodeWithText("Añadir").performClick()
@@ -203,7 +290,7 @@ class AddWordTest {
                             backStacks,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { vocabulary.list },
-                            wordFormViewModel = { viewModel { WordFormViewModel(vocabulary.addWord, createSavedStateHandle()) } },
+                            wordFormViewModel = { wordId -> viewModel { vocabulary.form(wordId, createSavedStateHandle()) } },
                         )
                     },
                 )
@@ -224,16 +311,7 @@ class WordFormProcessDeathTest {
         original.translationField.setTextAndPlaceCursorAtEnd("rodeo")
         original.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN))
         settle()
-        val saved = Bundle()
-        first
-            .pause()
-            .stop()
-            .saveInstanceState(saved)
-            .destroy()
-        settle()
-
-        val second = Robolectric.buildActivity(AddWordActivity::class.java).setup(saved)
-        settle()
+        val second = killAndRestore(first)
 
         val restored = second.get().form
         assertNotSame(original, restored)
@@ -246,8 +324,44 @@ class WordFormProcessDeathTest {
         settle()
     }
 
+    @Test
+    fun `al editar siguen ahi los cambios, no se vuelve a cargar la palabra`() {
+        val intent = Intent().putExtra(EDIT, true)
+        val first = Robolectric.buildActivity(AddWordActivity::class.java, intent).setup()
+        settle()
+        val original = first.get().form
+        assertEquals("Umweg", original.termField.text.toString())
+        original.termField.setTextAndPlaceCursorAtEnd("Umwege")
+        original.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN))
+        settle()
+
+        val second = killAndRestore(first)
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals("Umwege", restored.termField.text.toString())
+        assertEquals("rodeo", restored.translationField.text.toString())
+        assertEquals(WordFormUiState(isEditing = true), restored.uiState.value)
+        second.pause().stop().destroy()
+        settle()
+    }
+
+    private fun killAndRestore(first: ActivityController<AddWordActivity>): ActivityController<AddWordActivity> {
+        val saved = Bundle()
+        first
+            .pause()
+            .stop()
+            .saveInstanceState(saved)
+            .destroy()
+        settle()
+        return Robolectric.buildActivity(AddWordActivity::class.java, first.intent).setup(saved).also { settle() }
+    }
+
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
 }
+
+private const val EDIT = "edit"
+private val WORD = newWord("1", "de", "Umweg", "rodeo", PartOfSpeech.NOUN, Locale.forLanguageTag("es"), Instant.EPOCH)
 
 class AddWordActivity : ComponentActivity() {
     lateinit var form: WordFormViewModel
@@ -259,7 +373,10 @@ class AddWordActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
-                LaunchedEffect(Unit) { if (savedInstanceState == null) backStacks.openWordForm() }
+                LaunchedEffect(Unit) {
+                    if (intent.getBooleanExtra(EDIT, false)) vocabulary.add(WORD)
+                    if (savedInstanceState == null) backStacks.open(WordFormKey(WORD.id.takeIf { intent.hasExtra(EDIT) }))
+                }
                 MainNavigation(
                     remember { UserMessages() },
                     backStacks,
@@ -270,8 +387,8 @@ class AddWordActivity : ComponentActivity() {
                             backStacks,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { vocabulary.list },
-                            wordFormViewModel = {
-                                viewModel { WordFormViewModel(vocabulary.addWord, createSavedStateHandle()) }.also { form = it }
+                            wordFormViewModel = { wordId ->
+                                viewModel { vocabulary.form(wordId, createSavedStateHandle()) }.also { form = it }
                             },
                         )
                     },

@@ -10,9 +10,11 @@ import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
+import com.translateme.alvaro.domain.vocabulary.newWord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -28,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
+import java.time.Instant
 import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -194,7 +197,66 @@ class WordFormViewModelTest {
             assertEquals(0, addings)
         }
 
-    private fun viewModel(): WordFormViewModel {
+    @Test
+    fun `un duplicado no se guarda, y al cancelar el formulario sigue como estaba`() =
+        runTest {
+            givenWord(id = "1", term = "umweg", translation = "Rodeo")
+            val viewModel = collected(filled())
+
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            val dialog = WordFormDialog.Duplicate("1", "umweg", "Rodeo")
+            assertEquals(WordFormUiState(canSave = true, dialog = dialog), viewModel.uiState.value)
+            assertEquals(0, addings)
+
+            viewModel.onEvent(WordFormEvent.DialogDismissed)
+            runCurrent()
+
+            assertEquals(WordFormUiState(canSave = true), viewModel.uiState.value)
+            assertEquals("Umweg", viewModel.termField.text.toString())
+        }
+
+    @Test
+    fun `Editar en el aviso de duplicado pide abrir la palabra que ya estaba`() =
+        runTest {
+            givenWord(id = "1", term = "Umweg", translation = "rodeo")
+            val viewModel = collected(filled())
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            viewModel.onEvent(WordFormEvent.OpenDuplicateClicked)
+            runCurrent()
+
+            assertEquals(WordFormUiState(result = WordFormResult.OpenWord("1")), viewModel.uiState.value)
+        }
+
+    @Test
+    fun `al editar carga la palabra, sin poder guardar`() =
+        runTest {
+            givenWord(id = "1", term = "Umweg", translation = "rodeo", partOfSpeech = PartOfSpeech.NOUN)
+
+            val viewModel = collected(viewModel(wordId = "1"))
+
+            assertEquals(WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN), viewModel.uiState.value)
+            assertEquals("Umweg", viewModel.termField.text.toString())
+            assertEquals("rodeo", viewModel.translationField.text.toString())
+        }
+
+    @Test
+    fun `si la palabra que se iba a editar ya no existe se cierra`() =
+        runTest {
+            assertEquals(WordFormResult.Close, collected(viewModel(wordId = "1")).uiState.value.result)
+        }
+
+    private suspend fun givenWord(
+        id: String,
+        term: String,
+        translation: String,
+        partOfSpeech: PartOfSpeech? = null,
+    ) = vocabulary.addWord("guest", newWord(id, "de", term, translation, partOfSpeech, Locale.forLanguageTag("es"), Instant.EPOCH))
+
+    private fun viewModel(wordId: String? = null): WordFormViewModel {
         val accounts = FakeAccountRepository().apply { session.value = guestSession }
         val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
         val repository =
@@ -208,9 +270,10 @@ class WordFormViewModelTest {
                     vocabulary.addWord(userId, word)
                 }
             }
+        val reporter = FakeErrorReporter()
         val addWord =
-            AddWord(accounts, languages, repository, { Locale.forLanguageTag("es") }, { "id" }, Clock.systemUTC(), FakeErrorReporter())
-        return WordFormViewModel(addWord, SavedStateHandle())
+            AddWord(accounts, languages, repository, { Locale.forLanguageTag("es") }, { "id" }, Clock.systemUTC(), reporter)
+        return WordFormViewModel(wordId, addWord, GetWord(accounts, repository, reporter), SavedStateHandle())
     }
 
     private fun filled() =

@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavMetadataKey
 import androidx.navigation3.runtime.contains
+import androidx.navigation3.runtime.get
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
@@ -64,13 +65,15 @@ class BottomSheetSceneStrategy<T : Any>(
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
         val entry = entries.last()
         if (layout == AppLayout.EXPANDED || SheetKey !in entry.metadata || entries.size == 1) return null
-        return BottomSheetScene(entry, entries.dropLast(1), onBack)
+        return BottomSheetScene(entry, entries.dropLast(1), entry.metadata[SheetKey] == true, onBack)
     }
 
     companion object {
-        private object SheetKey : NavMetadataKey<Unit>
+        /** Si se abre siempre del todo. */
+        private object SheetKey : NavMetadataKey<Boolean>
 
-        fun bottomSheet(): Map<String, Any> = metadata { put(SheetKey, Unit) }
+        /** Con [skipPartiallyExpanded] no para a media altura: su contenido se ve entero desde el principio. */
+        fun bottomSheet(skipPartiallyExpanded: Boolean = false): Map<String, Any> = metadata { put(SheetKey, skipPartiallyExpanded) }
     }
 }
 
@@ -78,6 +81,7 @@ class BottomSheetSceneStrategy<T : Any>(
 private class BottomSheetScene<T : Any>(
     private val entry: NavEntry<T>,
     override val previousEntries: List<NavEntry<T>>,
+    skipPartiallyExpanded: Boolean,
     onBack: () -> Unit,
 ) : OverlayScene<T> {
     private val controller = SheetController(onBack)
@@ -88,7 +92,7 @@ private class BottomSheetScene<T : Any>(
 
     override val overlaidEntries: List<NavEntry<T>> = previousEntries
 
-    override val content: @Composable () -> Unit = { SceneSheet(controller) { entry.Content() } }
+    override val content: @Composable () -> Unit = { SceneSheet(controller, skipPartiallyExpanded) { entry.Content() } }
 
     override suspend fun onRemove() = controller.hide()
 
@@ -167,16 +171,22 @@ private class SheetController(
 @Composable
 private fun SceneSheet(
     controller: SheetController,
+    skipPartiallyExpanded: Boolean,
     content: @Composable () -> Unit,
 ) {
     val layout = LocalAppLayout.current
     val isShort = layout == AppLayout.SHORT
+    val isAlwaysExpanded = isShort || skipPartiallyExpanded
     // Con `key`, al girar el móvil no se restaura un estado a media altura que en `SHORT` no existe.
     val sheetState =
-        key(isShort) {
+        key(isAlwaysExpanded) {
             rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
-                enabledValues = remember { SheetValue.entries.toSet() - setOfNotNull(SheetValue.PartiallyExpanded.takeIf { isShort }) },
+                enabledValues =
+                    remember {
+                        SheetValue.entries.toSet() -
+                            setOfNotNull(SheetValue.PartiallyExpanded.takeIf { isAlwaysExpanded })
+                    },
                 confirmValueChange = remember(controller) { controller::confirmValueChange },
             )
         }
