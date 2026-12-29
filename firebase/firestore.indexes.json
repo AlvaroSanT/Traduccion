@@ -1,0 +1,94 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "words",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "syncedAt",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "deviceId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "languages",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "syncedAt",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "deviceId",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "words",
+      "fieldPath": "term",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "translation",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "partOfSpeech",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "createdAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "updatedAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "deviceId",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "revision",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "baseRevision",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "words",
+      "fieldPath": "reviews",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "languages",
+      "fieldPath": "addedAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "languages",
+      "fieldPath": "updatedAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "languages",
+      "fieldPath": "deviceId",
+      "indexes": []
+    }
+  ]
+}

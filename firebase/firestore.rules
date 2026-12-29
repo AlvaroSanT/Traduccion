@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Dueño de los datos y con cuenta de Google. Un invitado no pasa.
+    function isGoogleOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && 'google.com' in request.auth.token.firebase.identities;
+    }
+
+    function isLanguage(d) {
+      return d.keys().hasOnly(['addedAt', 'updatedAt', 'syncedAt', 'deviceId'])
+        && d.addedAt is timestamp
+        && d.updatedAt is timestamp
+        && d.deviceId is string
+        && d.syncedAt == request.time;
+    }
+
+    function wordFields() {
+      return ['languageCode', 'term', 'translation', 'partOfSpeech',
+              'createdAt', 'updatedAt', 'deletedAt', 'syncedAt', 'reviews',
+              'deviceId', 'revision', 'baseRevision'];
+    }
+
+    function isWord(d) {
+      return d.keys().hasOnly(wordFields())
+        && d.keys().hasAll(wordFields())
+        && d.languageCode is string && d.languageCode.size() <= 10
+        && d.partOfSpeech in [null, 'NOUN', 'VERB', 'ADJECTIVE', 'ADVERB', 'OTHER']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp
+        && d.syncedAt == request.time
+        && d.reviews is list
+        && d.deviceId is string
+        && d.revision is string
+        && (isAlive(d) || isTombstone(d));
+    }
+
+    function isAlive(d) {
+      return d.deletedAt == null
+        && d.term is string && d.term.size() > 0 && d.term.size() <= 100
+        && d.translation is string && d.translation.size() > 0 && d.translation.size() <= 100;
+    }
+
+    function isTombstone(d) {
+      return d.deletedAt is timestamp
+        && d.term == '' && d.translation == ''
+        && d.partOfSpeech == null && d.reviews.size() == 0;
+    }
+
+    // Los repasos guardados siguen al principio y en su orden: arrayUnion añade al final.
+    // hasAll sería más corto, pero con miles de repasos agota el tiempo de evaluación.
+    function keepsReviews(next, saved) {
+      return saved.size() == 0
+        || (next.size() >= saved.size() && next[0:saved.size()] == saved);
+    }
+
+    match /users/{uid}/languages/{code} {
+      allow read: if isGoogleOwner(uid);
+      allow create, update: if isGoogleOwner(uid) && isLanguage(request.resource.data);
+    }
+
+    match /users/{uid}/words/{wordId} {
+      allow read: if isGoogleOwner(uid);
+      allow create: if isGoogleOwner(uid)
+        && isWord(request.resource.data)
+        && request.resource.data.baseRevision == null;
+      allow update: if isGoogleOwner(uid)
+        && isWord(request.resource.data)
+        && (request.resource.data.baseRevision == resource.data.revision   // nadie la ha cambiado
+            || request.resource.data.revision == resource.data.revision)   // o es un reenvío
+        && (resource.data.deletedAt == null                      // lo borrado no vuelve
+            || request.resource.data.deletedAt != null)
+        && request.resource.data.languageCode == resource.data.languageCode
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.deletedAt != null              // los repasos solo se añaden
+            || keepsReviews(request.resource.data.reviews, resource.data.reviews));
+    }
+  }
+}
