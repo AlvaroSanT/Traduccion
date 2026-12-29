@@ -20,6 +20,10 @@
     <string name="destination_practice">Practice</string>
     <string name="destination_profile">Profile</string>
 
+    <string name="home_empty">Here you\'ll see news from your friends.</string>
+    <string name="profile_empty">Here you\'ll see your friends, your latest games and your records.</string>
+    <string name="settings">Settings</string>
+
     <string name="detail_empty">Select a word or add a new one</string>
 
     <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
