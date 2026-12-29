@@ -1,6 +1,9 @@
 package com.translateme.alvaro.feature.profile
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -16,6 +19,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.translateme.alvaro.feature.home.HomeScreen
+import com.translateme.alvaro.feature.home.HomeUiState
 import com.translateme.alvaro.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val MESSAGE = "Aquí verás tus amigos, tus últimas partidas y tus récords."
+private const val HOME_MESSAGE = "Aquí verás las novedades de tus amigos."
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
@@ -61,6 +67,13 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun `el mensaje queda a la misma altura que en Inicio`() = assertSameHeightAsHome()
+
+    @Test
+    @Config(qualifiers = "es-rES-w891dp-h411dp-land-hdpi")
+    fun `con poco alto el mensaje queda a la misma altura que en Inicio`() = assertSameHeightAsHome()
+
+    @Test
     fun `tocar el icono pide abrir Ajustes`() {
         show()
 
@@ -82,6 +95,26 @@ class ProfileScreenTest {
         show()
 
         compose.onNodeWithText(MESSAGE).performScrollTo().assertIsDisplayed()
+    }
+
+    private fun assertSameHeightAsHome() {
+        var isProfile by mutableStateOf(false)
+        compose.setContent {
+            AppTheme {
+                if (isProfile) {
+                    ProfileScreen(ProfileUiState, onSettingsClick = {}, SnackbarHostState())
+                } else {
+                    HomeScreen(HomeUiState, SnackbarHostState())
+                }
+            }
+        }
+        val home = compose.onNodeWithText(HOME_MESSAGE).getUnclippedBoundsInRoot()
+
+        isProfile = true
+
+        val profile = compose.onNodeWithText(MESSAGE).getUnclippedBoundsInRoot()
+        assertEquals(home.top.value, profile.top.value, 1f)
+        assertEquals(home.bottom.value, profile.bottom.value, 1f)
     }
 
     private fun show() =
