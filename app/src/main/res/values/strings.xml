@@ -27,7 +27,10 @@
     <string name="word_form_term">Term</string>
     <string name="word_form_translation">Translation</string>
     <string name="word_form_part_of_speech">Type (optional)</string>
-    <string name="word_form_too_long">Maximum %1$d characters</string>
+    <plurals name="word_form_too_long">
+        <item quantity="one">Maximum %1$d character</item>
+        <item quantity="other">Maximum %1$d characters</item>
+    </plurals>
     <string name="word_form_save">Save</string>
 
     <string name="mastery_new">New</string>

@@ -35,7 +35,7 @@ class MainBackStacks(
     /** Conserva la pila que se deja, salvo el formulario de palabra, que se cierra. */
     fun select(destination: TopLevelKey) {
         if (destination == selected) return
-        if (visibleKey is WordFormKey) removeLast()
+        closeWordForm()
         selected = destination
     }
 
@@ -44,10 +44,14 @@ class MainBackStacks(
     }
 
     /** Si ya hay un formulario abierto, no abre otro encima. */
-    fun openWordForm() = Unit
+    fun openWordForm() {
+        if (visibleKey !is WordFormKey) open(WordFormKey())
+    }
 
     /** Solo si sigue abierto: mientras el sheet se va, aún puede volver a pedirlo. */
-    fun closeWordForm() = Unit
+    fun closeWordForm() {
+        if (visibleKey is WordFormKey) removeLast()
+    }
 
     /** En la raíz de Vocabulario no hace nada: ahí el sistema cierra la app. */
     fun goBack() {

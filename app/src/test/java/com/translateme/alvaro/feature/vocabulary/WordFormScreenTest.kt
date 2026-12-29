@@ -99,7 +99,7 @@ class WordFormScreenTest {
         state = WordFormUiState(termError = FieldError.TOO_LONG)
 
         assertEquals(text, termField.text.toString())
-        compose.onNodeWithText(TOO_LONG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(TOO_LONG, useUnmergedTree = true).assertIsDisplayed()
         field("Término").assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, TOO_LONG))
         field("Traducción").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
 

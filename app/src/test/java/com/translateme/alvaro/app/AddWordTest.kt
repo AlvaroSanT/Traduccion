@@ -3,9 +3,11 @@ package com.translateme.alvaro.app
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -47,9 +49,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowViewRootImpl
 import java.time.Clock
 import java.time.Duration
 import java.util.Locale
@@ -85,7 +90,10 @@ class AddWordTest {
         compose.onNodeWithText("Añadir").performClick()
 
         compose.onNode(hasText("Nueva palabra") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        focusSheetWindow()
         field("Término").assertIsFocused()
+        val inputMethodManager = RuntimeEnvironment.getApplication().getSystemService(InputMethodManager::class.java)
+        assertTrue("Teclado", shadowOf(inputMethodManager).isSoftInputVisible)
         compose.onNodeWithText("Guardar").assertIsNotEnabled()
 
         save("Umweg", "rodeo", type = "Sustantivo")
@@ -137,6 +145,7 @@ class AddWordTest {
     fun `con el teclado abierto se ven los dos campos y Guardar encima de el`() {
         show()
         compose.onNodeWithText("Añadir").performClick()
+        compose.waitForIdle()
 
         openKeyboard(ShadowDialog.getLatestDialog().window!!.decorView, height = 330)
 
@@ -144,6 +153,12 @@ class AddWordTest {
             val bounds = it.assertIsDisplayed().getUnclippedBoundsInRoot()
             assertTrue("$bounds", bounds.bottom <= (891 - 330).dp)
         }
+    }
+
+    /** El sistema pasa el foco a la ventana del sheet; Robolectric, no. */
+    private fun focusSheetWindow() {
+        val decorView = ShadowDialog.getLatestDialog().window!!.decorView
+        compose.runOnUiThread { Shadow.extract<ShadowViewRootImpl>(decorView.parent).callWindowFocusChanged(true) }
     }
 
     private fun openKeyboard(
@@ -215,6 +230,7 @@ class WordFormProcessDeathTest {
             .stop()
             .saveInstanceState(saved)
             .destroy()
+        settle()
 
         val second = Robolectric.buildActivity(AddWordActivity::class.java).setup(saved)
         settle()
@@ -226,6 +242,8 @@ class WordFormProcessDeathTest {
         assertEquals(PartOfSpeech.NOUN, restored.uiState.value.partOfSpeech)
         assertTrue(restored.uiState.value.canSave)
         second.pause().stop().destroy()
+        // Compose reparte su trabajo con un estado común a todo el proceso: lo pendiente bloquearía el test siguiente.
+        settle()
     }
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
@@ -241,7 +259,7 @@ class AddWordActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
-                if (savedInstanceState == null) remember { backStacks.openWordForm() }
+                LaunchedEffect(Unit) { if (savedInstanceState == null) backStacks.openWordForm() }
                 MainNavigation(
                     remember { UserMessages() },
                     backStacks,

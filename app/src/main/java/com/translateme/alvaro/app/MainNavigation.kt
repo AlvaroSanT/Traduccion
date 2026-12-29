@@ -24,6 +24,7 @@ import com.translateme.alvaro.feature.settings.LicensesRoute
 import com.translateme.alvaro.feature.settings.SettingsRoute
 import com.translateme.alvaro.feature.vocabulary.VocabularyRoute
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
+import com.translateme.alvaro.feature.vocabulary.WordFormRoute
 import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
@@ -115,7 +116,10 @@ private fun UserMessage.text(resources: Resources): String =
         UserMessage.UnexpectedError -> resources.getString(R.string.message_unexpected_error)
     }
 
-/** Las demás claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. */
+/**
+ * Las demás claves secundarias se añaden con sus pantallas; hasta entonces nada las abre. Los ViewModels son parámetros
+ * para que los tests pongan los suyos.
+ */
 internal fun mainEntry(
     key: NavKey,
     snackbarHostState: SnackbarHostState,
@@ -136,9 +140,16 @@ internal fun mainEntry(
                     viewModel = vocabularyViewModel(),
                     onEmptyChange = onVocabularyEmptyChange,
                     onLanguageClick = {},
-                    onAddClick = {},
+                    onAddClick = backStacks::openWordForm,
                     snackbarHostState = snackbarHostState,
                 )
+            }
+        }
+
+        // De momento, solo palabras nuevas: editar llega con US-47.
+        is WordFormKey -> {
+            NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + BottomSheetSceneStrategy.bottomSheet()) {
+                WordFormRoute(wordFormViewModel(), onClose = backStacks::closeWordForm)
             }
         }
 
