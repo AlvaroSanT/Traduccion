@@ -1,0 +1,24 @@
+<resources>
+    <string name="retry">Reintentar</string>
+    <string name="clear_search">Borrar búsqueda</string>
+
+    <string name="mastery_new">Nueva</string>
+    <string name="mastery_learning">Aprendiendo</string>
+    <string name="mastery_review">En repaso</string>
+    <string name="mastery_mastered">Dominada</string>
+
+    <string name="part_of_speech_noun">Sustantivo</string>
+    <string name="part_of_speech_verb">Verbo</string>
+    <string name="part_of_speech_adjective">Adjetivo</string>
+    <string name="part_of_speech_adverb">Adverbio</string>
+    <string name="part_of_speech_other">Otro</string>
+
+    <string name="destination_home">Inicio</string>
+    <string name="destination_vocabulary">Vocabulario</string>
+    <string name="destination_practice">Práctica</string>
+    <string name="destination_profile">Perfil</string>
+
+    <string name="detail_empty">Selecciona una palabra o añade una nueva</string>
+
+    <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
+</resources>

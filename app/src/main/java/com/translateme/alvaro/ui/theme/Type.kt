@@ -1,5 +1,6 @@
 package com.translateme.alvaro.ui.theme
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -44,6 +45,9 @@ internal val AppTypography =
         labelMedium = style(14, 18, FontWeight.Medium),
         labelSmall = style(13, 16, FontWeight.SemiBold),
     )
+
+/** De la etiqueta de navegación, `labelSmall`, hasta la mitad: al 200 % queda como mínimo en su tamaño normal. */
+internal val NavigationLabelAutoSize = TextAutoSize.StepBased(minFontSize = 6.5.sp, maxFontSize = 13.sp, stepSize = 0.5.sp)
 
 /** Parte de un estilo de Material para conservar cómo reparte el alto de línea. */
 private fun style(
