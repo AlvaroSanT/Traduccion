@@ -3,6 +3,7 @@ package com.translateme.alvaro.app
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -45,5 +46,32 @@ class MainEntriesTest {
         Espresso.pressBack()
 
         compose.onNodeWithText("Perfil").assertIsSelected()
+    }
+
+    @Test
+    fun `Ajustes tiene sus tres secciones y la version de la app`() {
+        openSettings()
+
+        listOf("Vocabulario", "Cuenta", "Acerca de").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("0.1.0 (1)").assertIsDisplayed()
+        compose.onNodeWithText("Vincular con Google").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Licencias se abre desde Ajustes y la flecha vuelve`() {
+        openSettings()
+        compose.onNodeWithText("Licencias y atribuciones").performClick()
+
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("DeepL").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Tipografía").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Atrás").performClick()
+
+        compose.onNodeWithText("Acerca de").assertIsDisplayed()
+    }
+
+    private fun openSettings() {
+        compose.onNodeWithText("Perfil").performClick()
+        compose.onNodeWithContentDescription("Ajustes").performClick()
     }
 }

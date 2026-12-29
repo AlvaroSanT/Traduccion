@@ -1,0 +1,42 @@
+package com.translateme.alvaro.feature.settings
+
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Lo que genera AboutLibraries al compilar, con las dependencias de verdad. */
+@RunWith(RobolectricTestRunner::class)
+class LicensesContentTest {
+    private val content = loadLicenses(ApplicationProvider.getApplicationContext<android.app.Application>().resources)
+
+    @Test
+    fun `estan las dependencias de la app con su licencia`() {
+        val compose = content.libraries.single { it.id == "androidx.compose.ui:ui" }
+
+        assertEquals(listOf("Apache License 2.0"), compose.licenses.map { it.name })
+        // De `:data` y transitiva: la lista no se queda en lo que declara `:app`.
+        assertTrue(content.libraries.any { it.id == "androidx.sqlite:sqlite" })
+    }
+
+    @Test
+    fun `la tipografia va aparte, con el texto de la OFL`() {
+        val onest = content.fonts.single()
+
+        assertEquals("Onest", onest.name)
+        assertTrue(onest.licenses.single().text!!.contains("SIL OPEN FONT LICENSE"))
+        assertTrue(content.libraries.none { it.id == onest.id })
+    }
+
+    @Test
+    fun `ninguna licencia se queda sin texto, salvo las que solo se pueden enlazar`() {
+        val all = content.libraries + content.fonts
+
+        assertEquals("Sin licencia", emptyList<String>(), all.filter { it.licenses.isEmpty() }.map { it.id })
+        // Google no deja copiar las condiciones del SDK de Android. Para las demás, falta su fichero en app/aboutlibraries/licenses.
+        val linked = all.flatMap { it.licenses }.filter { it.text == null }.toSet()
+        assertEquals(listOf("https://developer.android.com/studio/terms.html"), linked.map { it.url })
+    }
+}
