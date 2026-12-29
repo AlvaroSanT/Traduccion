@@ -209,8 +209,7 @@ class VocabularyScreenTest {
     fun `sin palabras el mensaje queda a la misma altura que en Inicio`() = assertSameHeightAsHome("Alemán")
 
     @Test
-    fun `con un idioma de nombre largo el mensaje queda a la misma altura que en Inicio`() =
-        assertSameHeightAsHome("Portugués (Brasil)")
+    fun `con un idioma de nombre largo el mensaje queda a la misma altura que en Inicio`() = assertSameHeightAsHome("Portugués (Brasil)")
 
     @Test
     @Config(qualifiers = SHORT)
