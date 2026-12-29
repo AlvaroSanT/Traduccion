@@ -1,5 +1,8 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.TextFieldState
@@ -7,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -57,6 +61,7 @@ class WordFormScreenTest {
     private val events = mutableListOf<WordFormEvent>()
     private var state by mutableStateOf(WordFormUiState())
     private var height by mutableStateOf(Dp.Unspecified)
+    private lateinit var view: View
 
     @Test
     fun `se abre con el foco en el termino, los campos, los tipos y Guardar desactivado`() {
@@ -88,6 +93,19 @@ class WordFormScreenTest {
         field("Término").performImeAction()
 
         field("Traducción").assertIsFocused()
+    }
+
+    @Test
+    fun `el teclado empieza en mayuscula en los dos campos, sin tocar lo escrito`() {
+        show()
+
+        listOf("Término" to termField, "Traducción" to translationField).forEach { (label, text) ->
+            field(label).performClick()
+            assertEquals(label, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, capitalization())
+
+            field(label).performTextInput("umweg")
+            assertEquals("umweg", text.text.toString())
+        }
     }
 
     @Test
@@ -174,8 +192,17 @@ class WordFormScreenTest {
 
     private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label)).assertTextContains(label)
 
+    /** Lo que el campo con el foco le pide al teclado. */
+    private fun capitalization(): Int {
+        val info = EditorInfo()
+        compose.runOnIdle { view.onCreateInputConnection(info) }
+        val flags = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        return info.inputType and flags
+    }
+
     private fun show() =
         compose.setContent {
+            view = LocalView.current
             AppTheme {
                 ProvideAppLayout {
                     Box(Modifier.height(height)) { WordFormContent(state, termField, translationField, events::add) }
