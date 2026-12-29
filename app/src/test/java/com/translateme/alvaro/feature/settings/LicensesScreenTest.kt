@@ -9,7 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
-import androidx.compose.ui.test.junit4.v2.StateRestorationTester
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +35,10 @@ private val CONTENT =
                 LibraryUi(id = "a:a", name = "Biblioteca A", version = "1.2.3", licenses = listOf(APACHE)),
                 LibraryUi(id = "b:b", name = "Biblioteca B", version = null, licenses = listOf(LINK_ONLY)),
             ),
-        fonts = listOf(LibraryUi(id = "onest", name = "Onest", version = "2.001", licenses = listOf(LicenseUi("OFL", "Texto de OFL", null)))),
+        fonts =
+            listOf(
+                LibraryUi(id = "onest", name = "Onest", version = "2.001", licenses = listOf(LicenseUi("OFL", "Texto de OFL", null))),
+            ),
     )
 
 @RunWith(RobolectricTestRunner::class)

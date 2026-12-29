@@ -26,7 +26,12 @@ class LicensesContentTest {
         val onest = content.fonts.single()
 
         assertEquals("Onest", onest.name)
-        assertTrue(onest.licenses.single().text!!.contains("SIL OPEN FONT LICENSE"))
+        assertTrue(
+            onest.licenses
+                .single()
+                .text!!
+                .contains("SIL OPEN FONT LICENSE"),
+        )
         assertTrue(content.libraries.none { it.id == onest.id })
     }
 

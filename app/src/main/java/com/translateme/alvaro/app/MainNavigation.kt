@@ -17,6 +17,8 @@ import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.R
 import com.translateme.alvaro.feature.home.HomeRoute
 import com.translateme.alvaro.feature.profile.ProfileRoute
+import com.translateme.alvaro.feature.settings.LicensesRoute
+import com.translateme.alvaro.feature.settings.SettingsRoute
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
@@ -33,7 +35,7 @@ import kotlinx.coroutines.flow.first
 fun MainNavigation(
     userMessages: UserMessages,
     backStacks: MainBackStacks = rememberMainBackStacks(),
-    entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state -> mainEntry(key, state, backStacks::open) },
+    entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state -> mainEntry(key, state, backStacks) },
 ) {
     // Cada pantalla pone su SnackbarHost, pero el estado es común: el aviso sale en la que se ve.
     val snackbarHostState = remember { SnackbarHostState() }
@@ -105,15 +107,38 @@ private fun UserMessage.text(resources: Resources): String =
 private fun mainEntry(
     key: NavKey,
     snackbarHostState: SnackbarHostState,
-    open: (NavKey) -> Unit,
+    backStacks: MainBackStacks,
 ): NavEntry<NavKey> =
     when (key) {
-        HomeKey -> NavEntry(key) { HomeRoute(hiltViewModel(), snackbarHostState) }
-        is VocabularyKey -> NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { ProvisionalScreen(key.labelRes, snackbarHostState) }
-        ProfileKey -> NavEntry(key) { ProfileRoute(hiltViewModel(), { open(SettingsKey) }, snackbarHostState) }
-        is TopLevelKey -> NavEntry(key) { ProvisionalScreen(key.labelRes, snackbarHostState) }
-        SettingsKey -> NavEntry(key) { ProvisionalScreen(R.string.settings, snackbarHostState) }
-        else -> error("Falta la pantalla de $key")
+        HomeKey -> {
+            NavEntry(key) { HomeRoute(hiltViewModel(), snackbarHostState) }
+        }
+
+        is VocabularyKey -> {
+            NavEntry(key, metadata = TwoPaneSceneStrategy.list()) { ProvisionalScreen(key.labelRes, snackbarHostState) }
+        }
+
+        ProfileKey -> {
+            NavEntry(key) { ProfileRoute(hiltViewModel(), { backStacks.open(SettingsKey) }, snackbarHostState) }
+        }
+
+        is TopLevelKey -> {
+            NavEntry(key) { ProvisionalScreen(key.labelRes, snackbarHostState) }
+        }
+
+        SettingsKey -> {
+            NavEntry(key) {
+                SettingsRoute(hiltViewModel(), backStacks::goBack, { backStacks.open(LicensesKey) }, snackbarHostState)
+            }
+        }
+
+        LicensesKey -> {
+            NavEntry(key) { LicensesRoute(backStacks::goBack, snackbarHostState) }
+        }
+
+        else -> {
+            error("Falta la pantalla de $key")
+        }
     }
 
 @ScreenPreviews

@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.aboutlibraries)
 }
 
 android {
@@ -47,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -94,6 +96,15 @@ roborazzi {
         includePrivatePreviews.set(true)
         // Lo mismo que src/test/resources/robolectric.properties: el plugin pone otros valores si faltan.
         robolectricConfig.set(mapOf("sdk" to "[35]", "qualifiers" to "\"w411dp-h891dp-hdpi\""))
+    }
+}
+
+// Genera R.raw.aboutlibraries con las dependencias de cada variante. Sin red, para que la compilación no
+// dependa de spdx.org: el texto de cada licencia está en aboutlibraries/, junto a la de la tipografía.
+aboutLibraries {
+    offlineMode.set(true)
+    collect {
+        configPath.set(file("aboutlibraries"))
     }
 }
 
