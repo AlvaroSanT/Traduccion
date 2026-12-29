@@ -150,7 +150,9 @@ internal fun mainEntry(
 
         // De momento, editar solo se abre desde el aviso de duplicado y no guarda: el resto llega con US-47.
         is WordFormKey -> {
-            NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + BottomSheetSceneStrategy.bottomSheet()) {
+            // Una palabra nueva se abre del todo con el teclado; al editar no sale solo, y a media altura no se vería "Guardar".
+            val sheet = BottomSheetSceneStrategy.bottomSheet(skipPartiallyExpanded = key.wordId != null)
+            NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + sheet) {
                 WordFormRoute(wordFormViewModel(key.wordId), onClose = backStacks::closeWordForm, onOpenWord = backStacks::replaceWordForm)
             }
         }

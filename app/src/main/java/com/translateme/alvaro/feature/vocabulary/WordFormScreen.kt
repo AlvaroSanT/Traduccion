@@ -151,7 +151,7 @@ private fun DuplicateDialog(
     text = stringResource(R.string.word_form_duplicate_word, dialog.term, dialog.translation),
     actions =
         listOf(
-            DialogAction(stringResource(R.string.word_form_duplicate_open)) { onEvent(WordFormEvent.OpenDuplicateClicked) },
+            DialogAction(stringResource(R.string.word_form_duplicate_edit)) { onEvent(WordFormEvent.OpenDuplicateClicked) },
             DialogAction(stringResource(R.string.cancel)) { onEvent(WordFormEvent.DialogDismissed) },
         ),
     onDismissRequest = { onEvent(WordFormEvent.DialogDismissed) },

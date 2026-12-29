@@ -36,7 +36,7 @@
     <string name="word_form_duplicate">Ya tienes esta palabra</string>
     <!-- La palabra que ya estaba: término y traducción. -->
     <string name="word_form_duplicate_word">«%1$s» → «%2$s»</string>
-    <string name="word_form_duplicate_open">Abrir</string>
+    <string name="word_form_duplicate_edit">Editar</string>
 
     <string name="mastery_new">Nueva</string>
     <string name="mastery_learning">Aprendiendo</string>
