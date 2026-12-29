@@ -5,6 +5,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.translateme.alvaro.data.local.AppDatabase
 import com.translateme.alvaro.data.local.ReviewLogDao
+import com.translateme.alvaro.data.local.UserDao
 import com.translateme.alvaro.data.local.WordDao
 import dagger.Module
 import dagger.Provides
@@ -25,6 +26,10 @@ object DatabaseModule {
             .databaseBuilder<AppDatabase>(context, "translateme.db")
             .setDriver(BundledSQLiteDriver())
             .build()
+
+    @Provides
+    @Singleton
+    internal fun provideUserDao(database: AppDatabase): UserDao = database.userDao()
 
     @Provides
     @Singleton

@@ -6,6 +6,9 @@ import com.translateme.alvaro.ui.navigation.TopLevelKey
 import kotlinx.serialization.Serializable
 
 @Serializable
+data object LoginKey : NavKey
+
+@Serializable
 data class LanguagePickerKey(
     val isFirstTime: Boolean,
 ) : NavKey
