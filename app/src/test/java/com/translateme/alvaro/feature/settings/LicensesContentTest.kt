@@ -35,6 +35,20 @@ class LicensesContentTest {
         assertTrue(content.libraries.none { it.id == onest.id })
     }
 
+    /** Su código está portado en `:domain`: no es una dependencia de Gradle, así que se declara a mano. */
+    @Test
+    fun `esta py-fsrs, con su licencia MIT`() {
+        val license =
+            content.libraries
+                .single { it.name == "py-fsrs" }
+                .licenses
+                .single()
+
+        assertEquals("MIT License", license.name)
+        val original = checkNotNull(javaClass.getResource("/licenses/py-fsrs.txt")).readText()
+        assertEquals(original.trim(), license.text!!.trim())
+    }
+
     @Test
     fun `ninguna licencia se queda sin texto, salvo las que solo se pueden enlazar`() {
         val all = content.libraries + content.fonts
