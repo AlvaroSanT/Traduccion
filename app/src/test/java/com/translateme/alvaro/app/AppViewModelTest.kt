@@ -9,14 +9,19 @@ import com.translateme.alvaro.domain.account.SignInResult
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
@@ -69,6 +74,38 @@ class AppViewModelTest {
         runTest {
             assertEquals(AppUiState.SignedOut, collected(viewModel(FailingRepository())).uiState.value)
             assertEquals(1, reporter.reported.size)
+        }
+
+    @Test
+    fun `despues de un fallo se vuelve a leer la sesion, y entrar abre las cuatro secciones`() =
+        runTest {
+            var failures = 1
+            val recovering =
+                object : AccountRepository by repository {
+                    override fun observeSession(): Flow<Session?> =
+                        flow {
+                            if (failures-- > 0) throw IllegalStateException()
+                            emitAll(repository.observeSession())
+                        }
+                }
+            val viewModel = collected(viewModel(recovering))
+            assertEquals(AppUiState.SignedOut, viewModel.uiState.value)
+
+            repository.session.value = repository.googleSession
+            advanceTimeBy(1.minutes)
+
+            assertEquals(AppUiState.Ready, viewModel.uiState.value)
+            assertEquals(1, reporter.reported.size)
+        }
+
+    @Test
+    fun `si el fallo es permanente, los reintentos se espacian`() =
+        runTest {
+            collected(viewModel(FailingRepository()))
+
+            advanceTimeBy(1.hours)
+
+            assertTrue("Informes: ${reporter.reported.size}", reporter.reported.size in 2..50)
         }
 
     private fun viewModel(accountRepository: AccountRepository = repository) = AppViewModel(ObserveSession(accountRepository, reporter))
