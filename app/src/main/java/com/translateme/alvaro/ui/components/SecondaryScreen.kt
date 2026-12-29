@@ -25,6 +25,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -32,13 +35,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
+import kotlin.math.roundToInt
 
 private val ContentMaxWidth = 600.dp
 private val TopBarMinHeight = 64.dp
 private val BackButtonMargin = 4.dp
+
+/** Alto de las mayúsculas de Onest, en proporción al tamaño de letra. */
+private const val CAP_HEIGHT = 0.707f
 
 /** Lo que ocupa la flecha, a los dos lados para que el título quede en el centro. */
 private val TitleMargin = 56.dp
@@ -92,6 +100,7 @@ private fun SecondaryTopBar(
     title: String,
     onBackClick: () -> Unit,
 ) = Surface {
+    val titleStyle = MaterialTheme.typography.headlineSmall
     Box(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).fillMaxWidth().heightIn(min = TopBarMinHeight)) {
         IconButton(onClick = onBackClick, modifier = Modifier.align(Alignment.CenterStart).padding(start = BackButtonMargin)) {
             Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
@@ -102,9 +111,22 @@ private fun SecondaryTopBar(
                 Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = TitleMargin, vertical = LocalAppSpacing.current.s)
-                    .semantics { heading() },
+                    .semantics { heading() }
+                    .centerCapitals(titleStyle.fontSize),
             textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.headlineSmall,
+            style = titleStyle,
         )
     }
 }
+
+/**
+ * Centra las letras, y no su caja: de la primera línea a la última, desde lo alto de las mayúsculas hasta la línea base.
+ * La fuente deja más hueco debajo que encima, y junto a un icono el texto se ve alto.
+ */
+private fun Modifier.centerCapitals(fontSize: TextUnit) =
+    layout { measurable, constraints ->
+        val text = measurable.measure(constraints)
+        val top = text[FirstBaseline] - fontSize.toPx() * CAP_HEIGHT
+        val offset = (text.height - top - text[LastBaseline]) / 2
+        layout(text.width, text.height) { text.place(0, offset.roundToInt()) }
+    }
