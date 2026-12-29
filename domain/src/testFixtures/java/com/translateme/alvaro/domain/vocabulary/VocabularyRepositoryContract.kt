@@ -1,6 +1,11 @@
 package com.translateme.alvaro.domain.vocabulary
 
+import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.srs.FsrsState
+import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -19,6 +24,12 @@ abstract class VocabularyRepositoryContract {
         userId: String,
         languageCode: String,
     )
+
+    /** Todos los repasos guardados de una palabra. */
+    protected abstract suspend fun savedReviews(
+        userId: String,
+        wordId: String,
+    ): List<ReviewLog>
 
     @Test
     fun `M1 las palabras de un usuario nunca aparecen en las consultas de otro`() =
@@ -99,6 +110,149 @@ abstract class VocabularyRepositoryContract {
             assertEquals(original, repository.getWord("ana", "1"))
         }
 
+    @Test
+    fun `guardar repasos cambia el estado SRS de sus palabras y nada más`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val reviewed = word(id = "1")
+            val other = word(id = "2")
+            repository.addWord("ana", reviewed)
+            repository.addWord("ana", other)
+
+            repository.addReviews("ana", listOf(review("r1", wordId = "1"))) { _, _ -> SRS_AFTER }
+
+            assertEquals(listOf(review("r1", wordId = "1")), savedReviews("ana", "1"))
+            assertEquals(reviewed.copy(srs = SRS_AFTER), repository.getWord("ana", "1"))
+            assertEquals(emptyList<ReviewLog>(), savedReviews("ana", "2"))
+            assertEquals(other, repository.getWord("ana", "2"))
+        }
+
+    @Test
+    fun `el estado SRS se calcula con la palabra y todos sus repasos`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("ana", word(id = "2"))
+            repository.addReviews("ana", listOf(review("r1", "1"), review("r2", "2"))) { _, _ -> SRS_AFTER }
+            val received = mutableListOf<Pair<Word, Set<ReviewLog>>>()
+
+            repository.addReviews("ana", listOf(review("r3", "1", Rating.AGAIN))) { word, reviews ->
+                received += word to reviews.toSet()
+                SRS_AFTER
+            }
+
+            val expected = word(id = "1").copy(srs = SRS_AFTER) to setOf(review("r1", "1"), review("r3", "1", Rating.AGAIN))
+            assertEquals(listOf(expected), received)
+        }
+
+    @Test
+    fun `D2 un repaso que ya existe no se guarda otra vez ni recalcula la palabra`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            repository.addWord("ana", word(id = "1"))
+            repository.addReviews("ana", listOf(review("r1", "1"))) { _, _ -> SRS_AFTER }
+
+            repository.addReviews("ana", listOf(review("r1", "1", Rating.AGAIN))) { _, _ -> error("No hay nada que recalcular") }
+
+            assertEquals(listOf(review("r1", "1")), savedReviews("ana", "1"))
+            assertEquals(SRS_AFTER, repository.getWord("ana", "1")?.srs)
+        }
+
+    @Test
+    fun `D3 los repasos de palabras que no existen o son de otro se omiten y el resto se guarda`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("luis", "de")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("luis", word(id = "2"))
+
+            repository.addReviews(
+                "ana",
+                listOf(review("r1", "no existe"), review("r2", "2"), review("r3", "1")),
+            ) { _, _ -> SRS_AFTER }
+
+            assertEquals(listOf(review("r3", "1")), savedReviews("ana", "1"))
+            assertEquals(SRS_AFTER, repository.getWord("ana", "1")?.srs)
+            assertEquals(emptyList<ReviewLog>(), savedReviews("luis", "2"))
+            assertEquals(word(id = "2"), repository.getWord("luis", "2"))
+        }
+
+    @Test
+    fun `S5b si falla a la mitad no se guarda ningún repaso ni cambia ninguna palabra`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("ana", word(id = "2"))
+            var calls = 0
+
+            val failure =
+                runCatching {
+                    repository.addReviews("ana", listOf(review("r1", "1"), review("r2", "2"))) { _, _ ->
+                        if (++calls == 2) error("fallo en la segunda palabra")
+                        SRS_AFTER
+                    }
+                }
+
+            assertEquals("fallo en la segunda palabra", failure.exceptionOrNull()?.message)
+            for (id in listOf("1", "2")) {
+                assertEquals(emptyList<ReviewLog>(), savedReviews("ana", id))
+                assertEquals(word(id = id), repository.getWord("ana", id))
+            }
+        }
+
+    @Test
+    fun `S3 cada palabra es candidata una sola vez, con su último acierto`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val words = listOf("acertada", "fallada", "sin repasos").map { word(id = it) }
+            words.forEach { repository.addWord("ana", it) }
+            val firstReview = Instant.parse("2026-01-03T10:00:00Z")
+            val lastCorrect = firstReview.plusSeconds(60)
+            givenReview("acertada", Rating.GOOD, lastCorrect)
+            givenReview("acertada", Rating.GOOD, firstReview)
+            givenReview("acertada", Rating.AGAIN, lastCorrect.plusSeconds(60))
+            givenReview("fallada", Rating.AGAIN, firstReview)
+
+            assertEquals(
+                listOf(
+                    QueueCandidate(words[0], lastCorrectAt = lastCorrect),
+                    QueueCandidate(words[1], lastCorrectAt = null),
+                    QueueCandidate(words[2], lastCorrectAt = null),
+                ),
+                repository.getQueueCandidates("ana", "de").sortedBy { it.word.id },
+            )
+        }
+
+    @Test
+    fun `M1 solo son candidatas las palabras del usuario y del idioma pedidos`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("ana", "fr")
+            givenStudyLanguage("luis", "de")
+            val expected = word(id = "1", languageCode = "de")
+            repository.addWord("ana", expected)
+            repository.addWord("ana", word(id = "2", languageCode = "fr"))
+            repository.addWord("luis", word(id = "3", languageCode = "de"))
+
+            assertEquals(listOf(QueueCandidate(expected, null)), repository.getQueueCandidates("ana", "de"))
+        }
+
+    /** Guarda un repaso de una palabra de Ana que ya existe, sin cambiar su estado SRS. */
+    private suspend fun givenReview(
+        wordId: String,
+        rating: Rating,
+        at: Instant,
+    ) = repository.addReviews(
+        "ana",
+        listOf(ReviewLog("$wordId-$at", wordId, rating, at, GameMode.SURVIVAL)),
+    ) { word, _ -> word.srs }
+
+    private fun review(
+        id: String,
+        wordId: String,
+        rating: Rating = Rating.GOOD,
+    ) = ReviewLog(id, wordId, rating, Instant.parse("2026-01-03T10:00:00.123Z"), GameMode.TIME_ATTACK)
+
     protected fun word(
         id: String,
         languageCode: String = "de",
@@ -114,4 +268,17 @@ abstract class VocabularyRepositoryContract {
             translationLocale = Locale.forLanguageTag("es"),
             now = Instant.parse("2026-01-02T10:00:00Z"),
         )
+
+    private companion object {
+        val SRS_AFTER =
+            SrsState(
+                due = Instant.parse("2026-01-05T10:00:00.123Z"),
+                stability = 2.5,
+                difficulty = 4.5,
+                reps = 3,
+                lapses = 1,
+                fsrsState = FsrsState.RELEARNING,
+                lastReviewAt = Instant.parse("2026-01-03T10:00:00.123Z"),
+            )
+    }
 }

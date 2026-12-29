@@ -3,6 +3,8 @@ package com.translateme.alvaro.app
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -13,8 +15,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.translateme.alvaro.ui.theme.AppTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -31,15 +36,29 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
-                    when (state) {
-                        AppUiState.Ready -> MainNavigation(userMessages)
-
-                        // Sus pilas llegan con sus pantallas: US-20, US-22 y US-30.
-                        AppUiState.Loading, AppUiState.SignedOut, AppUiState.PreparingAccount, AppUiState.NeedsLanguage -> Unit
-                    }
+                    AppRoot(state, userMessages)
                 }
             }
         }
+        keepSplashWhileLoading()
+    }
+
+    /** El sistema quita la splash al dibujar el primer fotograma, así que no se dibuja hasta saber qué pila se ve. */
+    private fun keepSplashWhileLoading() {
+        var isReady = false
+        lifecycleScope.launch {
+            viewModel.uiState.first { it != AppUiState.Loading }
+            isReady = true
+        }
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (isReady) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return isReady
+                }
+            },
+        )
     }
 
     /** `SystemBarStyle.auto` pondría un velo tras los tres botones de navegación. */

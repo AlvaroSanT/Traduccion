@@ -5,6 +5,12 @@
     <string name="back">Back</string>
     <string name="clear_search">Clear search</string>
 
+    <string name="login_google">Continue with Google</string>
+    <string name="login_guest">Continue as guest</string>
+    <string name="login_no_connection">You need a connection to sign in</string>
+    <string name="login_no_google_account">There\'s no Google account on this device</string>
+    <string name="login_auth_failed">Couldn\'t sign in. Try again.</string>
+
     <string name="mastery_new">New</string>
     <string name="mastery_learning">Learning</string>
     <string name="mastery_review">In review</string>

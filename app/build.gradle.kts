@@ -123,11 +123,15 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.navigation.suite)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.credentials)
+    // Sin esta, Credential Manager no funciona por debajo de Android 14.
+    implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    implementation(libs.googleid)
     implementation(libs.kotlinx.serialization.core)
 
     implementation(libs.hilt.android)
@@ -136,6 +140,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+    testImplementation(testFixtures(project(":domain")))
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

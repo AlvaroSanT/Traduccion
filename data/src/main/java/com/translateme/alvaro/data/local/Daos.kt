@@ -1,8 +1,12 @@
 package com.translateme.alvaro.data.local
 
 import androidx.room3.Dao
+import androidx.room3.Embedded
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.Update
+import com.translateme.alvaro.domain.srs.Rating
 import kotlinx.coroutines.flow.Flow
 
 // Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas.
@@ -11,6 +15,13 @@ import kotlinx.coroutines.flow.Flow
 internal interface UserDao {
     @Insert
     suspend fun insert(user: UserEntity)
+
+    /** Si ya existe, no la toca. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(user: UserEntity)
+
+    @Query("SELECT * FROM users WHERE id = :userId")
+    fun observe(userId: String): Flow<UserEntity?>
 
     /** Borra en cascada sus idiomas, palabras, repasos y estado de sincronización. */
     @Query("DELETE FROM users WHERE id = :userId")
@@ -31,6 +42,9 @@ internal interface WordDao {
     @Insert
     suspend fun insert(word: WordEntity)
 
+    @Update
+    suspend fun update(word: WordEntity)
+
     @Query(
         "SELECT * FROM words WHERE userId = :userId AND languageCode = :languageCode " +
             "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
@@ -48,12 +62,34 @@ internal interface WordDao {
         userId: String,
         id: String,
     ): WordEntity?
+
+    /** Las palabras de un idioma con la hora de su último repaso con [rating]. */
+    @Query(
+        "SELECT *, (SELECT MAX(reviewedAt) FROM review_logs WHERE wordId = words.id AND rating = :rating) AS lastRatedAt " +
+            "FROM words WHERE userId = :userId AND languageCode = :languageCode " +
+            "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
+    )
+    suspend fun getAllWithLastRating(
+        userId: String,
+        languageCode: String,
+        rating: Rating,
+    ): List<WordWithLastRating>
 }
+
+internal data class WordWithLastRating(
+    @Embedded val word: WordEntity,
+    /** `null` si no tiene ningún repaso con esa valoración. */
+    val lastRatedAt: Long?,
+)
 
 @Dao
 internal interface ReviewLogDao {
     @Insert
     suspend fun insert(reviewLog: ReviewLogEntity)
+
+    /** Los que ya existen no los toca, y en su lugar devuelve -1. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(reviewLogs: List<ReviewLogEntity>): List<Long>
 
     /** Los repasos de una palabra no borrada, en el orden en que se aplican al SRS. */
     @Query(

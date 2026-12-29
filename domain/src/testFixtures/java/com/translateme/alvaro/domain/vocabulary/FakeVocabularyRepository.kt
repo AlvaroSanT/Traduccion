@@ -1,7 +1,12 @@
 package com.translateme.alvaro.domain.vocabulary
 
+import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -27,6 +32,15 @@ class FakeVocabularyRepository : VocabularyRepository {
         id: String,
     ): Word? = words.value.find { it.userId == userId && it.word.id == id }?.word
 
+    override suspend fun getQueueCandidates(
+        userId: String,
+        languageCode: String,
+    ): List<QueueCandidate> =
+        observeWords(userId, languageCode).first().map { word ->
+            val correct = savedReviews.filter { it.wordId == word.id && it.rating == Rating.GOOD }
+            QueueCandidate(word, lastCorrectAt = correct.maxOfOrNull { it.reviewedAt })
+        }
+
     override suspend fun addWord(
         userId: String,
         word: Word,
@@ -36,4 +50,29 @@ class FakeVocabularyRepository : VocabularyRepository {
             all + Owned(userId, word)
         }
     }
+
+    /** Los repasos guardados, de todas las palabras. */
+    var savedReviews = emptyList<ReviewLog>()
+        private set
+
+    override suspend fun addReviews(
+        userId: String,
+        reviews: List<ReviewLog>,
+        srsAfter: (Word, List<ReviewLog>) -> SrsState,
+    ) {
+        var newWords = words.value
+        var newReviews = savedReviews
+        for ((wordId, wordReviews) in reviews.groupBy { it.wordId }) {
+            val word = getWord(userId, wordId) ?: continue
+            val missing = wordReviews.filter { review -> newReviews.none { it.id == review.id } }
+            if (missing.isEmpty()) continue
+            newReviews = newReviews + missing
+            val srs = srsAfter(word, newReviews.filter { it.wordId == wordId })
+            newWords = newWords.map { if (it.word.id == wordId) it.copy(word = word.copy(srs = srs)) else it }
+        }
+        words.value = newWords
+        savedReviews = newReviews
+    }
+
+    fun deleteWord(id: String) = words.update { all -> all.filterNot { it.word.id == id } }
 }

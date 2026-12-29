@@ -1,17 +1,27 @@
 package com.translateme.alvaro.data.vocabulary
 
+import androidx.room3.withWriteTransaction
+import com.translateme.alvaro.data.local.AppDatabase
+import com.translateme.alvaro.data.local.ReviewLogDao
 import com.translateme.alvaro.data.local.WordDao
 import com.translateme.alvaro.domain.common.IdGenerator
+import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import javax.inject.Inject
 
 internal class RoomVocabularyRepository
     @Inject
     constructor(
+        private val database: AppDatabase,
         private val wordDao: WordDao,
+        private val reviewLogDao: ReviewLogDao,
         private val idGenerator: IdGenerator,
     ) : VocabularyRepository {
         override fun observeWords(
@@ -24,8 +34,35 @@ internal class RoomVocabularyRepository
             id: String,
         ): Word? = wordDao.get(userId, id)?.toDomain()
 
+        override suspend fun getQueueCandidates(
+            userId: String,
+            languageCode: String,
+        ): List<QueueCandidate> =
+            wordDao.getAllWithLastRating(userId, languageCode, Rating.GOOD).map {
+                QueueCandidate(it.word.toDomain(), lastCorrectAt = it.lastRatedAt?.let(Instant::ofEpochMilli))
+            }
+
         override suspend fun addWord(
             userId: String,
             word: Word,
         ) = wordDao.insert(word.toNewEntity(userId, pendingRevision = idGenerator.newId()))
+
+        override suspend fun addReviews(
+            userId: String,
+            reviews: List<ReviewLog>,
+            srsAfter: (Word, List<ReviewLog>) -> SrsState,
+        ) = database.withWriteTransaction {
+            for ((wordId, wordReviews) in reviews.groupBy { it.wordId }) {
+                val word = wordDao.get(userId, wordId) ?: continue
+                val rowIds = reviewLogDao.insertMissing(wordReviews.map { it.toNewEntity() })
+                if (rowIds.all { it == NOT_INSERTED }) continue
+                val srs = srsAfter(word.toDomain(), reviewLogDao.getForWord(userId, wordId).map { it.toDomain() })
+                wordDao.update(word.withSrs(srs).copy(pendingRevision = idGenerator.newId()))
+            }
+        }
+
+        private companion object {
+            /** Lo que devuelve Room por cada fila que ya existía. */
+            const val NOT_INSERTED = -1L
+        }
     }
