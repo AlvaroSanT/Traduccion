@@ -31,6 +31,8 @@ ktlint {
 dependencies {
     // Los repositorios devuelven Flow.
     api(libs.kotlinx.coroutines.core)
+    // El `@Inject` de los casos de uso.
+    implementation(libs.javax.inject)
 
     testFixturesApi(libs.junit)
     testFixturesApi(libs.kotlinx.coroutines.test)

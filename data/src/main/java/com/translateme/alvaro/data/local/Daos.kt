@@ -2,7 +2,9 @@ package com.translateme.alvaro.data.local
 
 import androidx.room3.Dao
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.Update
 import kotlinx.coroutines.flow.Flow
 
 // Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas.
@@ -31,6 +33,9 @@ internal interface WordDao {
     @Insert
     suspend fun insert(word: WordEntity)
 
+    @Update
+    suspend fun update(word: WordEntity)
+
     @Query(
         "SELECT * FROM words WHERE userId = :userId AND languageCode = :languageCode " +
             "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
@@ -54,6 +59,10 @@ internal interface WordDao {
 internal interface ReviewLogDao {
     @Insert
     suspend fun insert(reviewLog: ReviewLogEntity)
+
+    /** Los que ya existen no los toca, y en su lugar devuelve -1. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(reviewLogs: List<ReviewLogEntity>): List<Long>
 
     /** Los repasos de una palabra no borrada, en el orden en que se aplican al SRS. */
     @Query(

@@ -1,5 +1,7 @@
 package com.translateme.alvaro.domain.vocabulary
 
+import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -36,4 +38,16 @@ class FakeVocabularyRepository : VocabularyRepository {
             all + Owned(userId, word)
         }
     }
+
+    /** Los repasos guardados, de todas las palabras. */
+    var savedReviews = emptyList<ReviewLog>()
+        private set
+
+    override suspend fun addReviews(
+        userId: String,
+        reviews: List<ReviewLog>,
+        srsAfter: (Word, List<ReviewLog>) -> SrsState,
+    ) = Unit
+
+    fun deleteWord(id: String) = words.update { all -> all.filterNot { it.word.id == id } }
 }
