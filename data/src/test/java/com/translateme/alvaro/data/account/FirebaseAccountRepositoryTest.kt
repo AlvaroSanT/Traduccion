@@ -110,7 +110,7 @@ class FirebaseAccountRepositoryTest {
         }
 }
 
-private class FakeAuthClient : AuthClient {
+internal class FakeAuthClient : AuthClient {
     val currentUser = MutableStateFlow<AuthUser?>(null)
     val receivedTokens = mutableListOf<String>()
     var error: Exception? = null
