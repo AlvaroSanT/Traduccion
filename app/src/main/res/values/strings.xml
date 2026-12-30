@@ -56,6 +56,23 @@
     <string name="destination_profile">Profile</string>
 
     <string name="home_empty">Here you\'ll see news from your friends.</string>
+    <plurals name="practice_due_words">
+        <item quantity="one">You have %1$d word to review</item>
+        <item quantity="other">You have %1$d words to review</item>
+    </plurals>
+    <plurals name="practice_missing_words">
+        <item quantity="one">You need %1$d more word to play</item>
+        <item quantity="other">You need %1$d more words to play</item>
+    </plurals>
+    <string name="practice_add_words">Add words</string>
+    <string name="game_survival">Survival</string>
+    <plurals name="game_survival_description">
+        <item quantity="one">%1$d life, no time limit</item>
+        <item quantity="other">%1$d lives, no time limit</item>
+    </plurals>
+    <string name="game_time_attack">Time attack</string>
+    <string name="game_time_attack_description">%1$d s and +%2$d s per correct answer</string>
+
     <string name="profile_empty">Here you\'ll see your friends, your latest games and your records.</string>
     <string name="settings">Settings</string>
     <string name="settings_account">Account</string>

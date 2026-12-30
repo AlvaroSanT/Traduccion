@@ -2,6 +2,7 @@ package com.translateme.alvaro.app
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
 import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.ui.navigation.HomeKey
 import com.translateme.alvaro.ui.navigation.PracticeKey
@@ -86,6 +87,28 @@ class MainBackStacksTest {
         backStacks.open(SettingsKey)
         backStacks.closeWordForm()
         assertEquals(SettingsKey, backStacks.visibleKey)
+    }
+
+    @Test
+    fun `Añadir palabras deja Vocabulario en su raiz y abre un formulario vacio`() {
+        backStacks.open(SettingsKey)
+        backStacks.select(PracticeKey)
+
+        backStacks.addWords()
+
+        assertEquals(VocabularyKey, backStacks.selected)
+        assertEquals(listOf(VocabularyKey, WordFormKey()), backStacks.stacks.getValue(VocabularyKey).toList())
+        assertEquals(listOf<NavKey>(PracticeKey), backStacks.stacks.getValue(PracticeKey).toList())
+    }
+
+    @Test
+    fun `tocar los dos modos a la vez abre una sola partida`() {
+        backStacks.select(PracticeKey)
+
+        backStacks.openGame(GameMode.SURVIVAL)
+        backStacks.openGame(GameMode.TIME_ATTACK)
+
+        assertEquals(listOf(PracticeKey, GameKey(GameMode.SURVIVAL)), backStacks.stacks.getValue(PracticeKey).toList())
     }
 
     @Test

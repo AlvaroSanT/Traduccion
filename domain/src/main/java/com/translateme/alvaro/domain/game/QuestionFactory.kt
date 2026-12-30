@@ -47,7 +47,10 @@ class QuestionFactory(
             .takeIf { it.size == DISTRACTORS }
     }
 
-    private companion object {
-        const val DISTRACTORS = 3
+    companion object {
+        /** Traducciones distintas que necesita una pregunta. */
+        const val OPTIONS = 4
+
+        private const val DISTRACTORS = OPTIONS - 1
     }
 }

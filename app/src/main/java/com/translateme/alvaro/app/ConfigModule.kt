@@ -3,6 +3,7 @@ package com.translateme.alvaro.app
 import android.content.Context
 import com.translateme.alvaro.BuildConfig
 import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.feature.settings.AppVersion
 import com.translateme.alvaro.ui.components.InterfaceLocale
@@ -21,6 +22,9 @@ object ConfigModule {
 
     @Provides
     fun srsConfig() = SrsConfig()
+
+    @Provides
+    fun gameConfig() = GameConfig()
 
     @Provides
     fun interfaceLocale(
