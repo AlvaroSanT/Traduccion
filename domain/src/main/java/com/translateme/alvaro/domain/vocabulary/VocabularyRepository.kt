@@ -6,6 +6,13 @@ import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
+data class WordMatches(
+    /** Sin un orden concreto. */
+    val words: List<Word>,
+    /** Cuántas tiene el idioma, coincidan o no. */
+    val totalCount: Int,
+)
+
 /** Las palabras del dispositivo. Todo se pide para un usuario: nunca devuelve las de otro. */
 interface VocabularyRepository {
     /** Las palabras no borradas de un idioma, sin un orden concreto. */
@@ -13,6 +20,17 @@ interface VocabularyRepository {
         userId: String,
         languageCode: String,
     ): Flow<List<Word>>
+
+    /**
+     * De las palabras de [observeWords], las que contienen [term] en el término o [translation] en la traducción. Los dos
+     * llegan ya normalizados, como `searchTerm` y `normalizedTranslation`.
+     */
+    fun searchWords(
+        userId: String,
+        languageCode: String,
+        term: String,
+        translation: String,
+    ): Flow<WordMatches>
 
     /** `null` si no existe, si está borrada o si es de otro usuario. */
     suspend fun getWord(

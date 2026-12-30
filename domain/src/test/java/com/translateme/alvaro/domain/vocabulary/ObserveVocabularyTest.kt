@@ -26,6 +26,8 @@ class ObserveVocabularyTest {
     private val languages = FakeLanguageRepository()
     private val vocabulary = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
+    private val spanish = Locale.forLanguageTag("es")
+    private var deviceLocale = spanish
 
     @Test
     fun `las palabras del idioma activo, primero las mas recientes`() =
@@ -109,6 +111,7 @@ class ObserveVocabularyTest {
                         accounts,
                         languages,
                         failing,
+                        { spanish },
                         SrsConfig(),
                         reporter,
                     )().toList()
@@ -170,11 +173,52 @@ class ObserveVocabularyTest {
             assertEquals(emptyList<String>(), ids(levels = setOf(MasteryLevel.MASTERED), config = SrsConfig(masteredStabilityDays = 40.0)))
         }
 
+    @Test
+    fun `se busca por el termino o por la traduccion, sin distinguir mayusculas ni acentos`() =
+        runTest {
+            enterWith("de")
+            vocabulary.addWord("guest", word("Übung", day = 1, term = "Übung", translation = "práctica"))
+            vocabulary.addWord("guest", word("Umweg", day = 2))
+
+            listOf("ubu", "PRACT", "ÜBUNG", " bun ", "áctica").forEach { assertEquals(it, listOf("Übung"), ids(query = it)) }
+            assertEquals(listOf("Umweg", "Übung"), ids(query = "u"))
+            assertEquals(listOf("Umweg", "Übung"), ids(query = "  "))
+            assertEquals(emptyList<String>(), ids(query = "Haus"))
+        }
+
+    @Test
+    fun `cada texto se busca con las minusculas de su idioma`() =
+        runTest {
+            enterWith("tr")
+            vocabulary.addWord("guest", word("term", languageCode = "tr", day = 2, term = "ISPARTA", translation = "ciudad"))
+            vocabulary.addWord("guest", word("translation", languageCode = "tr", day = 1, term = "ada", translation = "ISLA"))
+            vocabulary.addWord("guest", word("other", languageCode = "tr", day = 3, term = "ada", translation = "casa"))
+
+            // En turco, la minúscula de "I" es "ı".
+            assertEquals(listOf("term", "translation"), ids(query = "IS"))
+        }
+
+    @Test
+    fun `la busqueda y los estados se cumplen a la vez, en su orden, y el total no cambia`() =
+        runTest {
+            enterWith("de")
+            vocabulary.addWord("guest", word("old", day = 1, term = "Übung"))
+            vocabulary.addWord("guest", word("new", day = 3, term = "Übung"))
+            vocabulary.addWord("guest", word("other", day = 4, term = "Haus"))
+            givenReviewed("reviewed")
+
+            val found = observed(levels = setOf(MasteryLevel.NEW), query = "u").single()
+            assertEquals(listOf("other", "new", "old"), found.words.map { it.id })
+            assertEquals(listOf("new", "old"), ids(levels = setOf(MasteryLevel.NEW), query = "ub"))
+            assertEquals(4, found.totalCount)
+        }
+
     private fun TestScope.ids(
         sort: WordSort = WordSort.RECENT,
         levels: Set<MasteryLevel> = emptySet(),
         config: SrsConfig = SrsConfig(),
-    ) = observed(sort, levels, config).single().words.map { it.id }
+        query: String = "",
+    ) = observed(sort, levels, config, query).single().words.map { it.id }
 
     private suspend fun givenReviewed(
         id: String,
@@ -197,10 +241,11 @@ class ObserveVocabularyTest {
         sort: WordSort = WordSort.RECENT,
         levels: Set<MasteryLevel> = emptySet(),
         config: SrsConfig = SrsConfig(),
+        query: String = "",
     ): List<VocabularySnapshot> {
         val snapshots = mutableListOf<VocabularySnapshot>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            ObserveVocabulary(accounts, languages, vocabulary, config, reporter)(sort, levels).toList(snapshots)
+            ObserveVocabulary(accounts, languages, vocabulary, { deviceLocale }, config, reporter)(sort, levels, query).toList(snapshots)
         }
         return snapshots
     }
@@ -210,13 +255,15 @@ class ObserveVocabularyTest {
         languageCode: String = "de",
         day: Int,
         term: String = "Umweg",
+        translation: String = "rodeo",
+        translationLocale: Locale = spanish,
     ) = newWord(
         id = id,
         languageCode = languageCode,
         term = term,
-        translation = "rodeo",
+        translation = translation,
         partOfSpeech = null,
-        translationLocale = Locale.forLanguageTag("es"),
+        translationLocale = translationLocale,
         now = Instant.parse("2026-01-0${day}T10:00:00Z"),
     )
 }

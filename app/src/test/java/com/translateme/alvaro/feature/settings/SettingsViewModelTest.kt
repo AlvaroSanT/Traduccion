@@ -159,7 +159,7 @@ class SettingsViewModelTest {
         SettingsViewModel(
             AppVersion(name = "0.1.0", code = 7),
             ObserveSession(accounts, FakeErrorReporter()),
-            ObserveVocabulary(accounts, languages, repository, SrsConfig(), FakeErrorReporter()),
+            ObserveVocabulary(accounts, languages, repository, { Locale.forLanguageTag("es") }, SrsConfig(), FakeErrorReporter()),
             DeleteActiveVocabulary(accounts, languages, repository, Clock.systemUTC(), FakeErrorReporter()),
             { Locale.forLanguageTag("es") },
             CoroutineScope(UnconfinedTestDispatcher()),

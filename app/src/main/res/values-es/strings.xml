@@ -28,6 +28,8 @@
 
     <string name="vocabulary_empty">Aún no tienes palabras en %1$s</string>
     <string name="vocabulary_add">Añadir</string>
+    <string name="vocabulary_search">Buscar</string>
+    <string name="vocabulary_search_field">Buscar palabra</string>
     <string name="vocabulary_sort">Ordenar</string>
     <string name="word_sort_recent">Recientes</string>
     <string name="word_sort_alphabetical">Alfabético</string>

@@ -29,6 +29,16 @@ class FakeVocabularyRepository : VocabularyRepository {
             all.filter { it.userId == userId && it.word.languageCode == languageCode && !it.isPendingDeletion }.map { it.word }
         }
 
+    override fun searchWords(
+        userId: String,
+        languageCode: String,
+        term: String,
+        translation: String,
+    ): Flow<WordMatches> =
+        observeWords(userId, languageCode).map { all ->
+            WordMatches(all.filter { term in it.searchTerm || translation in it.normalizedTranslation }, all.size)
+        }
+
     override suspend fun getWord(
         userId: String,
         id: String,

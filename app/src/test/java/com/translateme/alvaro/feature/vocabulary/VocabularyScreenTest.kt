@@ -1,5 +1,7 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,7 +17,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -35,6 +39,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
@@ -87,6 +92,7 @@ import java.util.Locale
 
 private const val EMPTY = "Aún no tienes palabras en Alemán"
 private const val HOME_MESSAGE = "Aquí verás las novedades de tus amigos."
+private const val SEARCH = "Buscar palabra"
 private const val SHORT = "es-rES-w891dp-h411dp-land-hdpi"
 
 @RunWith(RobolectricTestRunner::class)
@@ -98,6 +104,7 @@ class VocabularyScreenTest {
     private val german = LanguageUi("de", "Alemán")
     private val clicks = mutableListOf<String>()
     private val events = mutableListOf<VocabularyEvent>()
+    private val searchField = TextFieldState()
     private var selectedWordId by mutableStateOf<String?>(null)
     private var state by mutableStateOf(VocabularyUiState(german, words(50)))
 
@@ -456,7 +463,7 @@ class VocabularyScreenTest {
         val vocabulary = FakeVocabularyRepository()
         val viewModel =
             VocabularyViewModel(
-                ObserveVocabulary(accounts, languages, vocabulary, SrsConfig(), FakeErrorReporter()),
+                ObserveVocabulary(accounts, languages, vocabulary, { Locale.forLanguageTag("es") }, SrsConfig(), FakeErrorReporter()),
                 ObserveActiveLanguage(accounts, languages, FakeErrorReporter()),
                 ObserveModelStatus(FakeModelRepository(), { Locale.forLanguageTag("es") }, FakeErrorReporter()),
                 ObservePendingDeletionCount(accounts, vocabulary, FakeErrorReporter()),
@@ -600,9 +607,63 @@ class VocabularyScreenTest {
         state = state.copy(language = LanguageUi("pt", "Portugués (Brasil)"))
         show()
 
+        val search = compose.onNodeWithContentDescription("Buscar").assertIsDisplayed().getUnclippedBoundsInRoot()
         val sort = compose.onNodeWithContentDescription("Ordenar").assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertTrue(compose.onNodeWithText("Portugués (Brasil)").getUnclippedBoundsInRoot().right <= sort.left)
+        assertTrue(compose.onNodeWithText("Portugués (Brasil)").getUnclippedBoundsInRoot().right <= search.left)
+        assertTrue(search.right <= sort.left)
         assertTrue(sort.right <= 411.dp)
+    }
+
+    @Test
+    fun `Buscar cambia el idioma y el orden por el campo, con el foco puesto, y los chips siguen`() {
+        show()
+        compose.onNodeWithContentDescription("Buscar").assertTouchHeightIsEqualTo(48.dp).performClick()
+        assertEquals(listOf<VocabularyEvent>(VocabularyEvent.SearchOpened), events)
+
+        state = state.copy(isSearchOpen = true)
+
+        val field =
+            compose
+                .onNodeWithContentDescription(SEARCH)
+                .assertIsDisplayed()
+                .assertIsFocused()
+                .assertHeightIsAtLeast(52.dp)
+        compose.onNodeWithText("Alemán").assertDoesNotExist()
+        listOf("Buscar", "Ordenar").forEach { compose.onNodeWithContentDescription(it).assertDoesNotExist() }
+        listOf("Nueva", "Añadir", "50 palabras").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+
+        field.performTextInput("ubu")
+        assertEquals("ubu", searchField.text.toString())
+        compose.onNodeWithContentDescription("Borrar búsqueda").performClick()
+        assertEquals("", searchField.text.toString())
+    }
+
+    @Test
+    fun `una busqueda que ya estaba abierta no coge el foco`() {
+        state = state.copy(isSearchOpen = true)
+        show()
+
+        compose.onNodeWithContentDescription(SEARCH).assertIsNotFocused()
+    }
+
+    @Test
+    fun `sin palabras no se ve la busqueda, aunque este abierta`() {
+        state = VocabularyUiState(german, VocabularyContent.Empty, isSearchOpen = true)
+        show()
+
+        listOf("Buscar", SEARCH).forEach { compose.onNodeWithContentDescription(it).assertDoesNotExist() }
+        compose.onNodeWithText("Alemán").assertIsDisplayed()
+    }
+
+    @Test
+    fun `al buscar, la lista se ve desde la primera palabra`() {
+        state = state.copy(isSearchOpen = true)
+        show()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("palabra40", substring = true))
+
+        compose.runOnIdle { searchField.setTextAndPlaceCursorAtEnd("p") }
+
+        compose.onNodeWithText("50 palabras").assertIsDisplayed()
     }
 
     private fun chip(name: String) = compose.onNodeWithText(name)
@@ -636,6 +697,7 @@ class VocabularyScreenTest {
             ProvideAppLayout {
                 VocabularyScreen(
                     state = state,
+                    searchField = searchField,
                     onEvent = events::add,
                     onLanguageClick = { clicks += "idioma" },
                     onAddClick = { clicks += "añadir" },
