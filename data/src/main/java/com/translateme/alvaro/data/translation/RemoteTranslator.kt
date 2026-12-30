@@ -4,11 +4,8 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.translateme.alvaro.data.account.AuthClient
 import com.translateme.alvaro.domain.translation.FailureReason
-import com.translateme.alvaro.domain.translation.TranslationCandidate
 import com.translateme.alvaro.domain.translation.TranslationResult
-import com.translateme.alvaro.domain.translation.TranslationSource
 import com.translateme.alvaro.domain.translation.Translator
-import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import java.io.IOException
@@ -31,7 +28,7 @@ internal class RemoteTranslator
         ): TranslationResult {
             val request = TranslationRequest(text, from, to)
             return try {
-                withTimeoutOrNull(config.timeout) { send(request).toResult() } ?: unavailable
+                withTimeoutOrNull(config.timeout) { send(request).toResult(to) } ?: unavailable
             } catch (error: HttpException) {
                 if (error.code() == HTTP_BAD_REQUEST) TranslationResult.Failure(FailureReason.INVALID_INPUT) else unavailable
             } catch (_: IOException) {
@@ -60,16 +57,3 @@ internal class RemoteTranslator
     }
 
 private val unavailable = TranslationResult.Failure(FailureReason.UNAVAILABLE)
-
-private fun TranslationResponse.toResult(): TranslationResult =
-    if (candidates.isEmpty()) {
-        TranslationResult.NotFound
-    } else {
-        TranslationResult.Success(
-            TranslationSource.ONLINE,
-            candidates.map { TranslationCandidate(it.translation, it.partOfSpeech?.let(::toPartOfSpeech)) },
-        )
-    }
-
-/** Un tipo que la app no conoce es `OTHER`. */
-private fun toPartOfSpeech(value: String): PartOfSpeech = PartOfSpeech.entries.find { it.name == value } ?: PartOfSpeech.OTHER

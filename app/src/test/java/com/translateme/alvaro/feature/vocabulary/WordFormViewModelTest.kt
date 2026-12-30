@@ -6,8 +6,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.SavedStateHandle
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
+import com.translateme.alvaro.domain.common.FakeConnectivity
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.translation.FailureReason
+import com.translateme.alvaro.domain.translation.FakeTranslator
+import com.translateme.alvaro.domain.translation.TranslateWord
+import com.translateme.alvaro.domain.translation.TranslationCandidate
+import com.translateme.alvaro.domain.translation.TranslationResult
+import com.translateme.alvaro.domain.translation.TranslationSource
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
@@ -19,12 +26,15 @@ import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.ui.navigation.HomeKey
 import com.translateme.alvaro.ui.navigation.TopLevelKey
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -36,6 +46,9 @@ import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.util.Locale
+
+private val house = TranslationCandidate("casa", PartOfSpeech.NOUN)
+private val home = TranslationCandidate("hogar", PartOfSpeech.NOUN)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WordFormViewModelTest {
@@ -51,6 +64,7 @@ class WordFormViewModelTest {
     /** Lo que pasa antes de guardar los cambios de una palabra. */
     private var onUpdate: suspend () -> Unit = {}
     private var onDelete: suspend () -> Unit = {}
+    private val translator = FakeTranslator { found(house, home) }
 
     @Test
     fun `empieza vacio y sin poder guardar`() =
@@ -515,6 +529,348 @@ class WordFormViewModelTest {
             assertEquals(0, addings)
         }
 
+    @Test
+    fun `T1 a los 800 ms sin escribir traduce, y la primera candidata queda elegida con su tipo`() =
+        runTest {
+            val answer = CompletableDeferred<TranslationResult>()
+            translator.answer = { answer.await() }
+            val viewModel = collected(viewModel())
+
+            write(viewModel.termField, " Haus ")
+            advance(799)
+            assertEquals(SuggestionsUi.Idle, viewModel.uiState.value.suggestions)
+            assertEquals(emptyList<String>(), requests())
+            advance(1)
+            assertEquals(SuggestionsUi.Loading, viewModel.uiState.value.suggestions)
+            assertEquals(listOf("Haus"), requests())
+
+            answer.complete(found(house, home))
+            settle()
+            val expected = WordFormUiState(partOfSpeech = PartOfSpeech.NOUN, suggestions = candidates(0), canSave = true)
+            assertEquals(expected, viewModel.uiState.value)
+            assertEquals("casa", viewModel.translation())
+        }
+
+    @Test
+    fun `Hecho traduce sin esperar y una sola vez`() =
+        runTest {
+            val viewModel = collected(viewModel())
+            viewModel.termField.setTextAndPlaceCursorAtEnd("Haus")
+
+            // Antes de que llegue el aviso de que el texto ha cambiado.
+            viewModel.onEvent(WordFormEvent.TermImeDone)
+            settle()
+            assertEquals(candidates(0), viewModel.uiState.value.suggestions)
+
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            viewModel.onEvent(WordFormEvent.TermImeDone)
+            advance(2_000)
+            assertEquals(listOf("Haus"), requests())
+            assertEquals("hogar", viewModel.translation())
+        }
+
+    @Test
+    fun `Hecho mientras traduce no cancela ni repite la peticion`() =
+        runTest {
+            translator.answer = { CompletableDeferred<TranslationResult>().await() }
+            val viewModel = collected(viewModel())
+            viewModel.termField.setTextAndPlaceCursorAtEnd("Haus")
+
+            repeat(2) { viewModel.onEvent(WordFormEvent.TermImeDone) }
+            settle()
+            advance(2_000)
+
+            assertEquals(listOf("Haus"), requests())
+        }
+
+    @Test
+    fun `T10 con un caracter o con 30 traduce, pero no sin texto ni con 31`() =
+        runTest {
+            val viewModel = collected(viewModel())
+
+            listOf("a", "a".repeat(30)).forEach {
+                write(viewModel.termField, it)
+                advance(800)
+                assertEquals(it, requests().last())
+            }
+            listOf("a".repeat(31), "  ", "").forEach {
+                write(viewModel.termField, it)
+                viewModel.onEvent(WordFormEvent.TermImeDone)
+                advance(800)
+                assertEquals("«$it»", SuggestionsUi.Idle, viewModel.uiState.value.suggestions)
+            }
+            assertEquals(2, requests().size)
+        }
+
+    @Test
+    fun `tocar otra candidata cambia la traduccion y el tipo`() =
+        runTest {
+            translator.answer = { found(house, TranslationCandidate("alojar", PartOfSpeech.VERB)) }
+            val viewModel = translated("Haus")
+
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+
+            assertEquals("alojar", viewModel.translation())
+            assertEquals(PartOfSpeech.VERB, viewModel.uiState.value.partOfSpeech)
+            assertEquals(1, viewModel.selectedIndex())
+        }
+
+    @Test
+    fun `una candidata sin tipo quita el de otra candidata, pero no el que se marco a mano`() =
+        runTest {
+            translator.answer = { found(house, TranslationCandidate("hogar", null)) }
+            val viewModel = translated("Haus")
+            assertEquals(PartOfSpeech.NOUN, viewModel.uiState.value.partOfSpeech)
+
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+            assertNull(viewModel.uiState.value.partOfSpeech)
+
+            viewModel.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.VERB))
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+            assertEquals(PartOfSpeech.VERB, viewModel.uiState.value.partOfSpeech)
+        }
+
+    @Test
+    fun `T8 lo escrito a mano no cambia cuando llegan candidatas, hasta que se toca una`() =
+        runTest {
+            val viewModel = collected(viewModel())
+            write(viewModel.termField, "Haus")
+            write(viewModel.translationField, "vivienda")
+
+            advance(800)
+            assertEquals(candidates(null), viewModel.uiState.value.suggestions)
+            assertEquals("vivienda", viewModel.translation())
+            assertNull(viewModel.uiState.value.partOfSpeech)
+
+            viewModel.onEvent(WordFormEvent.CandidateSelected(0))
+            settle()
+            assertEquals("casa", viewModel.translation())
+            assertEquals(candidates(0), viewModel.uiState.value.suggestions)
+        }
+
+    @Test
+    fun `retocar la traduccion de una candidata la hace manual, aunque se deje como estaba`() =
+        runTest {
+            val viewModel = translated("Haus")
+
+            write(viewModel.translationField, "casas")
+            runCurrent()
+            assertEquals(candidates(null), viewModel.uiState.value.suggestions)
+            write(viewModel.translationField, "casa")
+            translator.answer = { found(home) }
+            write(viewModel.termField, "Heim")
+            advance(800)
+
+            assertEquals("casa", viewModel.translation())
+            assertNull(viewModel.selectedIndex())
+        }
+
+    @Test
+    fun `si la traduccion vino de una candidata, al cambiar el termino la sustituye la primera nueva`() =
+        runTest {
+            val viewModel = translated("Haus")
+            translator.answer = { found(TranslationCandidate("ratón", null)) }
+
+            write(viewModel.termField, "Maus")
+            advance(800)
+
+            assertEquals("ratón", viewModel.translation())
+            assertNull(viewModel.uiState.value.partOfSpeech)
+        }
+
+    @Test
+    fun `la traduccion de una candidata no se puede guardar con otro termino hasta que llegan las suyas`() =
+        runTest {
+            val viewModel = translated("Haus")
+            assertTrue(viewModel.uiState.value.canSave)
+            val answer = CompletableDeferred<TranslationResult>()
+            translator.answer = { answer.await() }
+
+            write(viewModel.termField, "Hauses")
+            for (wait in listOf(0L, 800L)) {
+                advance(wait)
+                assertFalse("Tras $wait ms", viewModel.uiState.value.canSave)
+                viewModel.onEvent(WordFormEvent.SaveClicked)
+                settle()
+                assertEquals(0, addings)
+            }
+
+            // La misma traducción, pero ya es la de este término.
+            answer.complete(found(house))
+            settle()
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `tocar una candidata del termino anterior no deja guardarla con el nuevo, y volver al anterior si`() =
+        runTest {
+            val viewModel = translated("Haus")
+
+            write(viewModel.termField, "Maus")
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+            assertFalse(viewModel.uiState.value.canSave)
+
+            write(viewModel.termField, "Haus ")
+            settle()
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `la traduccion manual se puede guardar aunque cambie el termino`() =
+        runTest {
+            val viewModel = translated("Haus")
+            write(viewModel.translationField, "vivienda")
+            settle()
+
+            write(viewModel.termField, "Hauses")
+            settle()
+
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `T9 seguir escribiendo cancela la peticion y solo cuenta la ultima`() =
+        runTest {
+            val first = CompletableDeferred<TranslationResult>()
+            var cancelled = false
+            translator.answer = {
+                try {
+                    first.await()
+                } catch (error: CancellationException) {
+                    cancelled = true
+                    throw error
+                }
+            }
+            val viewModel = collected(viewModel())
+            write(viewModel.termField, "Hau")
+            advance(800)
+
+            write(viewModel.termField, "Haus")
+            runCurrent()
+            assertTrue(cancelled)
+            translator.answer = { found(house, home) }
+            first.complete(found(TranslationCandidate("golpe", null)))
+            settle()
+            assertEquals("", viewModel.translation())
+
+            advance(800)
+            assertEquals(listOf("Hau", "Haus"), requests())
+            assertEquals("casa", viewModel.translation())
+        }
+
+    @Test
+    fun `al volver al termino que ya estaba traducido no se pide otra vez ni cambia lo elegido`() =
+        runTest {
+            val viewModel = translated("Haus")
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+
+            write(viewModel.termField, "Hausx")
+            advance(400)
+            write(viewModel.termField, "Haus")
+            advance(2_000)
+
+            assertEquals(listOf("Haus"), requests())
+            assertEquals("hogar", viewModel.translation())
+        }
+
+    @Test
+    fun `vaciar el termino repliega las sugerencias, tambien mientras traduce`() =
+        runTest {
+            val viewModel = translated("Haus")
+            write(viewModel.termField, "")
+            runCurrent()
+            assertEquals(SuggestionsUi.Idle, viewModel.uiState.value.suggestions)
+
+            val answer = CompletableDeferred<TranslationResult>()
+            translator.answer = { answer.await() }
+            write(viewModel.termField, "Haus")
+            advance(800)
+            assertEquals(SuggestionsUi.Loading, viewModel.uiState.value.suggestions)
+            write(viewModel.termField, "")
+            answer.complete(found(house))
+            advance(800)
+            assertEquals(SuggestionsUi.Idle, viewModel.uiState.value.suggestions)
+        }
+
+    @Test
+    fun `las candidatas de mas de 30 caracteres no se ven, y sin ninguna lo dice y deja libre la traduccion`() =
+        runTest {
+            val tooLong = TranslationCandidate("a".repeat(31), PartOfSpeech.VERB)
+            translator.answer = { found(tooLong, house, home) }
+            val viewModel = translated("Haus")
+            assertEquals(candidates(0), viewModel.uiState.value.suggestions)
+
+            translator.answer = { found(tooLong) }
+            write(viewModel.termField, "Maus")
+            advance(800)
+
+            assertEquals(WordFormUiState(suggestions = SuggestionsUi.NotFound), viewModel.uiState.value)
+            assertEquals("", viewModel.translation())
+        }
+
+    @Test
+    fun `si no se puede traducir se repliega, no toca lo escrito a mano y Hecho lo reintenta`() =
+        runTest {
+            translator.answer = { TranslationResult.Failure(FailureReason.UNAVAILABLE) }
+            val viewModel = collected(viewModel())
+            write(viewModel.translationField, "casa")
+            write(viewModel.termField, "Haus")
+            advance(800)
+
+            assertEquals(WordFormUiState(canSave = true), viewModel.uiState.value)
+            assertEquals("casa", viewModel.translation())
+
+            viewModel.onEvent(WordFormEvent.TermImeDone)
+            settle()
+            assertEquals(2, requests().size)
+        }
+
+    @Test
+    fun `al editar no se traduce`() =
+        runTest {
+            val viewModel = collected(editing())
+
+            write(viewModel.termField, "Haus")
+            viewModel.onEvent(WordFormEvent.TermImeDone)
+            advance(2_000)
+
+            assertEquals(emptyList<String>(), requests())
+        }
+
+    private fun found(vararg candidates: TranslationCandidate) = TranslationResult.Success(TranslationSource.ONLINE, candidates.toList())
+
+    private fun candidates(selectedIndex: Int?) = SuggestionsUi.Candidates(listOf(house, home).toImmutableList(), selectedIndex)
+
+    private fun requests() = translator.requests.map { it.text }
+
+    private fun WordFormViewModel.translation() = translationField.text.toString()
+
+    private fun WordFormViewModel.selectedIndex() = (uiState.value.suggestions as SuggestionsUi.Candidates).selectedIndex
+
+    /** Un formulario con las candidatas de [term] a la vista. */
+    private fun TestScope.translated(term: String): WordFormViewModel =
+        collected(viewModel()).also {
+            write(it.termField, term)
+            advance(800)
+        }
+
+    private fun TestScope.advance(millis: Long) {
+        advanceTimeBy(millis)
+        settle()
+    }
+
+    /** Lo que el ViewModel escribe en los campos también se avisa. */
+    private fun TestScope.settle() {
+        runCurrent()
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+    }
+
     /** Todo lo que se puede pedir con el formulario abierto y en qué acaba. */
     private fun exits(
         destination: TopLevelKey,
@@ -574,7 +930,10 @@ class WordFormViewModelTest {
             AddWord(accounts, languages, repository, { Locale.forLanguageTag("es") }, { "id" }, Clock.systemUTC(), reporter)
         val updateWord = UpdateWord(accounts, repository, { Locale.forLanguageTag("es") }, Clock.systemUTC(), reporter)
         val deleteWord = DeleteWord(accounts, repository, Clock.systemUTC(), reporter)
-        return WordFormViewModel(wordId, addWord, updateWord, GetWord(accounts, repository, reporter), deleteWord, SavedStateHandle())
+        val getWord = GetWord(accounts, repository, reporter)
+        val translateWord =
+            TranslateWord(accounts, languages, translator, FakeTranslator(), FakeConnectivity(), { Locale.forLanguageTag("es") }, reporter)
+        return WordFormViewModel(wordId, addWord, updateWord, getWord, deleteWord, translateWord, SavedStateHandle())
     }
 
     private fun filled() =
