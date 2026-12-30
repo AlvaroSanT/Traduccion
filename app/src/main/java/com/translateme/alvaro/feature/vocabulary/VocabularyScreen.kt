@@ -194,7 +194,7 @@ fun VocabularyScreen(
         },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
         // Solo al buscar: con el formulario abierto, el teclado es suyo y la lista no se mueve.
-        contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.run { if (state.showsSearch) union(WindowInsets.ime) else this },
         floatingActionButton = {
             if (state.content != VocabularyContent.Loading) AddButton(stringResource(R.string.vocabulary_add), onAddClick)
         },
@@ -253,7 +253,7 @@ private val VocabularyUiState.hasWords: Boolean
 
 /** Con el vocabulario vacío no se ve, aunque esté abierta: vuelve si se deshace el borrado. */
 private val VocabularyUiState.showsSearch: Boolean
-    get() = false
+    get() = isSearchOpen && hasWords
 
 /** Un texto, para que la posición guardada se recupere en otro proceso: el `hashCode` de un enum cambia. */
 private fun VocabularyUiState.listKey() =

@@ -191,7 +191,7 @@ class VocabularyViewModel
             when (event) {
                 is VocabularyEvent.SortSelected -> savedState[SORT] = event.sort
                 is VocabularyEvent.LevelToggled -> toggle(event.level)
-                VocabularyEvent.SearchOpened -> Unit
+                VocabularyEvent.SearchOpened -> savedState[SEARCH_LANGUAGE] = uiState.value.language?.code
                 VocabularyEvent.SearchClosed -> closeSearch()
                 VocabularyEvent.ClearFiltersClicked -> clearFilters()
                 is VocabularyEvent.WordSwiped -> write { deleteWord(event.id) }
@@ -207,6 +207,7 @@ class VocabularyViewModel
 
         private fun clearFilters() {
             savedState[LEVEL_FILTER] = ArrayList<MasteryLevel>()
+            searchField.clearText()
         }
 
         private fun closeSearch() {

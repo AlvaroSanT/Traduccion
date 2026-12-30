@@ -39,7 +39,9 @@ internal class RoomVocabularyRepository
             term: String,
             translation: String,
         ): Flow<WordMatches> =
-            observeWords(userId, languageCode).map { WordMatches(it, it.size) }
+            wordDao.observeAllWithMatch(userId, languageCode, containsPattern(term), containsPattern(translation)).map { words ->
+                WordMatches(words.filter { it.isMatch }.map { it.word.toDomain() }, totalCount = words.size)
+            }
 
         override suspend fun getWord(
             userId: String,

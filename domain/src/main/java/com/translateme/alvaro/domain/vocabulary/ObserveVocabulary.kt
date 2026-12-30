@@ -49,7 +49,14 @@ class ObserveVocabulary
                 .reportUnexpected(errorReporter)
 
         private fun observeMatches(query: String): Flow<VocabularySnapshot> {
-            return observeActiveVocabulary(accounts, languages, vocabulary)
+            if (query.isBlank()) return observeActiveVocabulary(accounts, languages, vocabulary)
+            val translation = normalizeTranslation(query, Locale.forLanguageTag(translationLanguage(deviceLocale.get())))
+            return observeActiveVocabulary(accounts, languages) { userId, languageCode ->
+                val term = normalizeForSearch(query, Locale.forLanguageTag(languageCode))
+                vocabulary.searchWords(userId, languageCode, term, translation).map {
+                    VocabularySnapshot(languageCode, it.words, it.totalCount)
+                }
+            }
         }
 
         private fun Word.isIn(levels: Set<MasteryLevel>) = levels.isEmpty() || srs.masteryLevel(srsConfig) in levels
