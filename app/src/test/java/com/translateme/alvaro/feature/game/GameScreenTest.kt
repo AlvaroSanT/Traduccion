@@ -341,8 +341,7 @@ class GameScreenTest {
     private fun assertLost(heart: Int) = assertEquals("Queda algo pintado", 0, paintedWidth(heart))
 
     /** Cuántas columnas de píxeles del hueco del corazón tienen algo que no es el fondo. */
-    private fun paintedWidth(heart: Int): Int =
-        heartColumns(heart).count { column -> column.any { it != LightAppColors.gameSurface } }
+    private fun paintedWidth(heart: Int): Int = heartColumns(heart).count { column -> column.any { it != LightAppColors.gameSurface } }
 
     private fun heartPixels(heart: Int): List<Color> = heartColumns(heart).flatten()
 
