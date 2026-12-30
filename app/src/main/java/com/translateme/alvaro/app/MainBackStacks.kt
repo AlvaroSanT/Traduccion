@@ -49,6 +49,11 @@ class MainBackStacks(
         if (visibleKey !is WordFormKey) open(WordFormKey())
     }
 
+    /** Abre el formulario de una palabra. Si ya hay uno abierto, lo sustituye. */
+    fun openWord(wordId: String) {
+        if (visibleKey is WordFormKey) replaceWordForm(wordId) else open(WordFormKey(wordId))
+    }
+
     /** Va a Vocabulario, en su raíz, con el formulario de una palabra nueva. */
     fun addWords() {
         select(VocabularyKey)

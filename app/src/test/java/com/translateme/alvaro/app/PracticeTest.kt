@@ -24,6 +24,7 @@ import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
+import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
@@ -92,22 +93,25 @@ class PracticeTest {
         val practice = PracticeViewModel(ObservePracticeStatus(accounts, languages, words, clock, reporter), GameConfig())
         val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
         val addWord = AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, clock, reporter)
+        val updateWord = UpdateWord(accounts, words, { spanish }, clock, reporter)
         val getWord = GetWord(accounts, words, reporter)
         compose.setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
+                val userMessages = remember { UserMessages() }
                 MainNavigation(
-                    remember { UserMessages() },
+                    userMessages,
                     backStacks,
                     entryProvider = { key, snackbarHostState ->
                         mainEntry(
                             key,
                             snackbarHostState,
                             backStacks,
+                            userMessages,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { list },
                             wordFormViewModel = { wordId ->
-                                viewModel { WordFormViewModel(wordId, addWord, getWord, createSavedStateHandle()) }
+                                viewModel { WordFormViewModel(wordId, addWord, updateWord, getWord, createSavedStateHandle()) }
                             },
                             practiceViewModel = { practice },
                         )

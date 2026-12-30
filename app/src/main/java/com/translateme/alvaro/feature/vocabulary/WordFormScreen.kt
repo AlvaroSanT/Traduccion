@@ -67,15 +67,23 @@ fun WordFormRoute(
     viewModel: WordFormViewModel,
     onClose: () -> Unit,
     onOpenWord: (String) -> Unit,
+    onWordDeleted: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnOpenWord by rememberUpdatedState(onOpenWord)
+    val currentOnWordDeleted by rememberUpdatedState(onWordDeleted)
     OnCloseRequest { viewModel.onEvent(WordFormEvent.CloseRequested) }
     LaunchedEffect(viewModel, state.result) {
         when (val result = state.result) {
             WordFormResult.Close -> {
                 currentOnClose()
+                viewModel.onEvent(WordFormEvent.ResultConsumed)
+            }
+
+            WordFormResult.WordDeleted -> {
+                currentOnClose()
+                currentOnWordDeleted()
                 viewModel.onEvent(WordFormEvent.ResultConsumed)
             }
 
