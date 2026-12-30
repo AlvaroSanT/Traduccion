@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.game
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.common.ApplicationScope
@@ -19,6 +20,7 @@ import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.practice.StartGame
 import com.translateme.alvaro.domain.practice.StartGameResult
 import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.vocabulary.GetWord
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -63,13 +65,21 @@ sealed interface GameUiState {
         val saveFailed: Boolean = false,
     ) : GameUiState
 
-    /** No hay partida: la `Route` vuelve a Práctica con un aviso. */
+    /** No hay partida: la `Route` vuelve a Práctica y, si hace falta, avisa. */
     data class Aborted(
         val reason: AbortReason,
     ) : GameUiState
 }
 
-enum class AbortReason { NOT_ENOUGH_WORDS, UNEXPECTED }
+enum class AbortReason {
+    /** El sistema ha matado el proceso con una partida sin guardar. */
+    INTERRUPTED,
+
+    /** El sistema ha matado el proceso en el resumen: no se ha perdido nada, así que no hay aviso. */
+    SUMMARY_CLOSED,
+    NOT_ENOUGH_WORDS,
+    UNEXPECTED,
+}
 
 data class QuestionUi(
     val number: Int,
@@ -134,6 +144,13 @@ sealed interface GameEvent {
     data object ReturnedToForeground : GameEvent
 }
 
+/** `true` con una partida sin guardar y `false` cuando ya se ha guardado. Falta hasta la primera pregunta. */
+private const val HAS_UNSAVED_GAME = "hasUnsavedGame"
+
+/** La primera palabra de la partida y cuándo empezó, en milisegundos. */
+private const val FIRST_WORD_ID = "firstWordId"
+private const val STARTED_AT = "startedAt"
+
 @HiltViewModel(assistedFactory = GameViewModel.Factory::class)
 class GameViewModel
     @AssistedInject
@@ -142,11 +159,13 @@ class GameViewModel
         private val startGame: StartGame,
         private val finishGame: FinishGame,
         private val observePracticeStatus: ObservePracticeStatus,
+        private val getWord: GetWord,
         private val engine: GameEngine,
         private val config: GameConfig,
         private val clock: Clock,
         private val monotonicClock: MonotonicClock,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val savedState: SavedStateHandle,
     ) : ViewModel() {
         /** `null` hasta que están las preguntas. */
         private val game = MutableStateFlow<GameState?>(null)
@@ -160,7 +179,9 @@ class GameViewModel
         private val clockChecks = Channel<Unit>(Channel.CONFLATED)
 
         /** Sigue en marcha durante el resumen. */
-        private var gameJob = launchGame()
+        private var gameJob: Job =
+            // La marca solo está si el sistema ha matado el proceso: la partida no se recupera.
+            if (HAS_UNSAVED_GAME in savedState) closeRestoredGame() else launchGame()
 
         fun onEvent(event: GameEvent) {
             when (event) {
@@ -172,6 +193,20 @@ class GameViewModel
                 GameEvent.RetrySaveClicked -> saveRetries.trySend(Unit)
                 GameEvent.ReturnedToForeground -> checkClock()
             }
+        }
+
+        private fun closeRestoredGame(): Job =
+            viewModelScope.launch {
+                val isLost = savedState.get<Boolean>(HAS_UNSAVED_GAME) == true && !wasSavedInBackground()
+                _uiState.value = GameUiState.Aborted(if (isLost) AbortReason.INTERRUPTED else AbortReason.SUMMARY_CLOSED)
+            }
+
+        /** Si la partida acaba en segundo plano, la marca ya no se puede quitar: lo dice el último repaso de su primera palabra. */
+        private suspend fun wasSavedInBackground(): Boolean {
+            val wordId = savedState.get<String>(FIRST_WORD_ID) ?: return false
+            val startedAt = savedState.get<Long>(STARTED_AT) ?: return false
+            val lastReviewAt = getWord(wordId)?.srs?.lastReviewAt ?: return false
+            return lastReviewAt.toEpochMilli() >= startedAt
         }
 
         private fun launchGame(): Job =
@@ -212,7 +247,14 @@ class GameViewModel
 
         /** Muestra cada estado y espera a lo que lo cambia solo. Si antes se responde, la espera se cancela. */
         private suspend fun play(start: StartGameResult.Ready) {
-            game.value = engine.start(mode, start.questions, moment())
+            val startedAt = moment()
+            savedState[FIRST_WORD_ID] =
+                start.questions
+                    .first()
+                    .word.id
+            savedState[STARTED_AT] = startedAt.instant.toEpochMilli()
+            savedState[HAS_UNSAVED_GAME] = true
+            game.value = engine.start(mode, start.questions, startedAt)
             game.filterNotNull().collectLatest { state ->
                 when (state) {
                     is GameState.Playing -> {
@@ -261,7 +303,11 @@ class GameViewModel
         private suspend fun save(
             userId: String,
             finished: GameState.Finished,
-        ): Boolean = applicationScope.async { finishGame(userId, mode, finished.answers) }.await() == WriteResult.Done
+        ): Boolean {
+            val isSaved = applicationScope.async { finishGame(userId, mode, finished.answers) }.await() == WriteResult.Done
+            if (isSaved) savedState[HAS_UNSAVED_GAME] = false
+            return isSaved
+        }
 
         private fun updateSummary(change: (GameUiState.Finished) -> GameUiState.Finished) =
             _uiState.update { if (it is GameUiState.Finished) change(it) else it }
