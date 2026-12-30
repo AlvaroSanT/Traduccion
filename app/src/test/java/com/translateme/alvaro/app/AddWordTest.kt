@@ -576,6 +576,28 @@ class WordFormProcessDeathTest {
     }
 
     @Test
+    fun `si el termino cambio justo antes, al volver no se conserva la candidata del anterior`() {
+        val first = Robolectric.buildActivity(AddWordActivity::class.java).setup()
+        settle()
+        first
+            .get()
+            .vocabulary.translator.answer = { HOUSE }
+        val original = first.get().form
+        original.termField.setTextAndPlaceCursorAtEnd("Haus")
+        settle()
+        original.termField.setTextAndPlaceCursorAtEnd("Maus")
+        val second = killAndRestore(first)
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals("Maus", restored.termField.text.toString())
+        assertEquals("", restored.translationField.text.toString())
+        assertEquals(WordFormUiState(), restored.uiState.value)
+        second.pause().stop().destroy()
+        settle()
+    }
+
+    @Test
     fun `al editar siguen ahi los cambios, no se vuelve a cargar la palabra`() {
         val intent = Intent().putExtra(EDIT, true)
         val first = Robolectric.buildActivity(AddWordActivity::class.java, intent).setup()

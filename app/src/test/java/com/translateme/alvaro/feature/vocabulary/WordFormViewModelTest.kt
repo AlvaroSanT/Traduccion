@@ -682,6 +682,57 @@ class WordFormViewModelTest {
         }
 
     @Test
+    fun `la traduccion de una candidata no se puede guardar con otro termino hasta que llegan las suyas`() =
+        runTest {
+            val viewModel = translated("Haus")
+            assertTrue(viewModel.uiState.value.canSave)
+            val answer = CompletableDeferred<TranslationResult>()
+            translator.answer = { answer.await() }
+
+            write(viewModel.termField, "Hauses")
+            for (wait in listOf(0L, 800L)) {
+                advance(wait)
+                assertFalse("Tras $wait ms", viewModel.uiState.value.canSave)
+                viewModel.onEvent(WordFormEvent.SaveClicked)
+                settle()
+                assertEquals(0, addings)
+            }
+
+            // La misma traducción, pero ya es la de este término.
+            answer.complete(found(house))
+            settle()
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `tocar una candidata del termino anterior no deja guardarla con el nuevo, y volver al anterior si`() =
+        runTest {
+            val viewModel = translated("Haus")
+
+            write(viewModel.termField, "Maus")
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+            assertFalse(viewModel.uiState.value.canSave)
+
+            write(viewModel.termField, "Haus ")
+            settle()
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `la traduccion manual se puede guardar aunque cambie el termino`() =
+        runTest {
+            val viewModel = translated("Haus")
+            write(viewModel.translationField, "vivienda")
+            settle()
+
+            write(viewModel.termField, "Hauses")
+            settle()
+
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
     fun `T9 seguir escribiendo cancela la peticion y solo cuenta la ultima`() =
         runTest {
             val first = CompletableDeferred<TranslationResult>()
