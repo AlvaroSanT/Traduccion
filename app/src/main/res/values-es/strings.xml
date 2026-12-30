@@ -17,7 +17,9 @@
     <string name="interface_language">es</string>
 
     <string name="language_picker_title">¿Qué idioma estás aprendiendo?</string>
+    <string name="language_picker_change_title">Idioma</string>
     <string name="language_picker_search">Buscar idioma</string>
+    <string name="language_picker_mine">Tus idiomas</string>
     <string name="language_picker_all">Todos los idiomas</string>
     <string name="language_picker_no_results">Ningún idioma coincide con «%1$s»</string>
 

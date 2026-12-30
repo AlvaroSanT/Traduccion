@@ -9,6 +9,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.feature.language.LanguagePickerRoute
+import com.translateme.alvaro.feature.language.LanguagePickerViewModel
 import com.translateme.alvaro.feature.login.LoginRoute
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 
@@ -40,4 +41,12 @@ private fun SingleScreenNavigation(
 
 private fun loginEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) { LoginRoute(hiltViewModel()) }
 
-private fun firstLanguageEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) { LanguagePickerRoute(hiltViewModel()) }
+private fun firstLanguageEntry(key: NavKey): NavEntry<NavKey> =
+    NavEntry(key) {
+        // Sin navegar: al haber idioma activo, la raíz sustituye la pantalla.
+        LanguagePickerRoute(hiltLanguagePickerViewModel(isFirstTime = true), onBackClick = {}, onFinished = {})
+    }
+
+@Composable
+internal fun hiltLanguagePickerViewModel(isFirstTime: Boolean): LanguagePickerViewModel =
+    hiltViewModel<LanguagePickerViewModel, LanguagePickerViewModel.Factory> { it.create(isFirstTime) }
