@@ -1,6 +1,10 @@
 package com.translateme.alvaro.data.sync
 
 import com.translateme.alvaro.data.local.StudyLanguageEntity
+import com.translateme.alvaro.data.vocabulary.toDomain
+import com.translateme.alvaro.domain.srs.FsrsScheduler
+import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -12,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -95,6 +100,65 @@ class ConflictsTest {
             whileListening(phone) { phone.await { phone.reviews("1").size == 2 } }
             assertEquals(listOf("r1", "r2"), tablet.reviews("1").map { it.id })
             assertEquals(2, tablet.stored("1")?.reps)
+            assertInSync("1")
+        }
+
+    @Test
+    fun `S11 y M9 los repasos de las 9 y las 11 cuentan en ese orden si se sube antes el de las 9`() =
+        sharedWord {
+            phone.review("r2", "1", at = NINE, Rating.AGAIN)
+            tablet.review("r1", "1", at = ELEVEN, Rating.GOOD)
+
+            phone.upload()
+            tablet.upload()
+            whileListening(phone) { phone.await { phone.reviews("1").size == 2 } }
+
+            assertFailedAtNineAndPassedAtEleven()
+        }
+
+    @Test
+    fun `S11 y M9 los repasos de las 9 y las 11 cuentan en ese orden si se sube antes el de las 11`() =
+        sharedWord {
+            phone.review("r2", "1", at = NINE, Rating.AGAIN)
+            tablet.review("r1", "1", at = ELEVEN, Rating.GOOD)
+
+            tablet.upload()
+            phone.upload()
+            whileListening(tablet) { tablet.await { tablet.reviews("1").size == 2 } }
+
+            assertFailedAtNineAndPassedAtEleven()
+        }
+
+    @Test
+    fun `S6 un repaso que se sube horas despues conserva en los dos la hora de la respuesta`() =
+        sharedWord {
+            tablet.review("r1", "1", at = TEN)
+            remote.beforeAnswer = { throw RemoteUnavailableException() }
+            assertEquals(UploadResult.RETRY, tablet.uploader.upload("ana"))
+            remote.beforeAnswer = {}
+
+            tablet.upload()
+            whileListening(phone) { phone.await { phone.reviews("1").size == 1 } }
+
+            assertEquals(listOf(TEN), tablet.reviews("1").map { it.reviewedAt })
+            assertEquals(listOf(TEN), phone.reviews("1").map { it.reviewedAt })
+            assertEquals(TEN, phone.stored("1")?.lastReviewAt)
+            assertInSync("1")
+        }
+
+    @Test
+    fun `M6 enviar dos veces el mismo repaso deja uno solo`() =
+        sharedWord {
+            tablet.review("r1", "1", at = TEN)
+            remote.wordRequests.clear()
+            tablet.uploadWithoutConfirmation()
+
+            tablet.upload()
+            whileListening(phone) { phone.await { phone.reviews("1").isNotEmpty() } }
+
+            assertEquals(listOf(listOf("r1"), listOf("r1")), remote.wordRequests.map { lot -> lot.single().reviews.map { it.id } })
+            assertEquals(listOf("r1"), remote.getWord("ana", "1")?.reviews?.map { it.id })
+            assertEquals(1, phone.stored("1")?.reps)
             assertInSync("1")
         }
 
@@ -223,6 +287,18 @@ class ConflictsTest {
             }
         }
 
+    /** Al revés acabaría en RELEARNING. Los `id` van al contrario que las horas, para que no decidan ellos. */
+    private suspend fun assertFailedAtNineAndPassedAtEleven() {
+        val scheduler = FsrsScheduler()
+        val afterNine = scheduler.review(SrsState.new(Instant.ofEpochMilli(1)), Rating.AGAIN, Instant.ofEpochMilli(NINE))
+        val expected = scheduler.review(afterNine, Rating.GOOD, Instant.ofEpochMilli(ELEVEN))
+        assertEquals(expected, phone.stored("1")?.toDomain()?.srs)
+        assertEquals(expected, tablet.stored("1")?.toDomain()?.srs)
+        assertEquals(listOf("r2", "r1"), phone.reviews("1").map { it.id })
+        assertEquals(phone.reviews("1"), tablet.reviews("1"))
+        assertInSync("1")
+    }
+
     /** Firestore lo guarda, pero la respuesta no llega. */
     private suspend fun Device.uploadWithoutConfirmation() {
         remote.afterSaving = { throw RemoteUnavailableException() }
@@ -241,5 +317,9 @@ class ConflictsTest {
 
     private companion object {
         const val DAY = 24 * 60 * 60 * 1_000L
+        const val HOUR = DAY / 24
+        const val NINE = DAY + 9 * HOUR
+        const val TEN = DAY + 10 * HOUR
+        const val ELEVEN = DAY + 11 * HOUR
     }
 }
