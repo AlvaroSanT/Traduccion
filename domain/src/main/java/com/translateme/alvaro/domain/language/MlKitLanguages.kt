@@ -12,7 +12,7 @@ internal val mlKitLanguages: List<String> =
     ).split(" ")
 
 /** El idioma al que se traduce: el del dispositivo, o inglés si ML Kit no lo soporta. */
-internal fun translationLanguage(deviceLocale: Locale): String {
+fun translationLanguage(deviceLocale: Locale): String {
     // `toLanguageTag` ya convierte los códigos antiguos de Java, como `iw` en `he`.
     val code =
         when (val language = deviceLocale.toLanguageTag().substringBefore('-')) {

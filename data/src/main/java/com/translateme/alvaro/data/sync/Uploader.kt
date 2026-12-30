@@ -4,7 +4,6 @@ import androidx.room3.withWriteTransaction
 import com.translateme.alvaro.data.account.AuthClient
 import com.translateme.alvaro.data.local.AppDatabase
 import com.translateme.alvaro.data.local.StudyLanguageEntity
-import com.translateme.alvaro.data.local.SyncStateEntity
 import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.IdGenerator
 import com.translateme.alvaro.domain.common.catchUnexpected
@@ -57,7 +56,7 @@ internal class Uploader
             authClient.observeUser().first()?.id == userId && database.userDao().isGuest(userId) == false
 
         private suspend fun uploadPending(userId: String) {
-            val deviceId = deviceId(userId)
+            val deviceId = database.syncState(userId, idGenerator).deviceId
             database
                 .studyLanguageDao()
                 .getDirty(userId)
@@ -68,13 +67,6 @@ internal class Uploader
                 uploadWords(userId, deviceId, pendingWords(userId, ids))
             }
         }
-
-        private suspend fun deviceId(userId: String): String =
-            database.withWriteTransaction {
-                val dao = database.syncStateDao()
-                dao.insertIfMissing(SyncStateEntity(userId, idGenerator.newId(), wordsCursor = null, languagesCursor = null))
-                checkNotNull(dao.get(userId)).deviceId
-            }
 
         private suspend fun uploadLanguages(
             userId: String,
