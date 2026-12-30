@@ -11,8 +11,11 @@ import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.game.GameEngine
 import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.game.GameState
+import com.translateme.alvaro.domain.game.GameSummary
 import com.translateme.alvaro.domain.game.Moment
+import com.translateme.alvaro.domain.game.summary
 import com.translateme.alvaro.domain.practice.FinishGame
+import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.practice.StartGame
 import com.translateme.alvaro.domain.practice.StartGameResult
 import com.translateme.alvaro.domain.srs.Rating
@@ -23,11 +26,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
@@ -46,9 +53,13 @@ sealed interface GameUiState {
         val feedback: FeedbackUi? = null,
     ) : GameUiState
 
-    /** Los repasos ya se han guardado, o no se ha podido. El resumen llega con US-86: hasta entonces, la `Route` cierra la partida. */
+    /** El resumen. */
     data class Finished(
-        val saveFailed: Boolean,
+        val summary: GameSummaryUi,
+        /** `false` si ya no hay palabras suficientes. */
+        val canPlayAgain: Boolean,
+        /** Los repasos no se han guardado. Mientras se reintenta es `false`. */
+        val saveFailed: Boolean = false,
     ) : GameUiState
 
     /** No hay partida: la `Route` vuelve a Práctica con un aviso. */
@@ -106,6 +117,10 @@ sealed interface GameEvent {
     ) : GameEvent
 
     data object SurrenderClicked : GameEvent
+
+    data object PlayAgainClicked : GameEvent
+
+    data object RetrySaveClicked : GameEvent
 }
 
 @HiltViewModel(assistedFactory = GameViewModel.Factory::class)
@@ -113,8 +128,9 @@ class GameViewModel
     @AssistedInject
     constructor(
         @Assisted private val mode: GameMode,
-        startGame: StartGame,
+        private val startGame: StartGame,
         private val finishGame: FinishGame,
+        private val observePracticeStatus: ObservePracticeStatus,
         private val engine: GameEngine,
         private val config: GameConfig,
         private val clock: Clock,
@@ -126,7 +142,26 @@ class GameViewModel
         private val _uiState = MutableStateFlow<GameUiState>(GameUiState.Loading)
         val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
-        init {
+        /** Sin búfer: solo se atiende un toque mientras se espera. */
+        private val saveRetries = Channel<Unit>(Channel.RENDEZVOUS)
+
+        /** Sigue en marcha durante el resumen. */
+        private var gameJob = launchGame()
+
+        fun onEvent(event: GameEvent) {
+            when (event) {
+                is GameEvent.OptionSelected -> reduce(GameAction.Answered(event.questionNumber, event.index, moment()))
+
+                // Rendirse llega con US-85.
+                GameEvent.SurrenderClicked -> Unit
+
+                GameEvent.PlayAgainClicked -> playAgain()
+
+                GameEvent.RetrySaveClicked -> saveRetries.trySend(Unit)
+            }
+        }
+
+        private fun launchGame(): Job =
             viewModelScope.launch {
                 when (val result = startGame()) {
                     is StartGameResult.Ready -> play(result)
@@ -134,15 +169,14 @@ class GameViewModel
                     StartGameResult.Unexpected -> _uiState.value = GameUiState.Aborted(AbortReason.UNEXPECTED)
                 }
             }
+
+        private fun playAgain() {
+            // Un segundo toque ya no encuentra el resumen.
+            if ((_uiState.value as? GameUiState.Finished)?.canPlayAgain != true) return
+            gameJob.cancel()
+            _uiState.value = GameUiState.Loading
+            gameJob = launchGame()
         }
-
-        fun onEvent(event: GameEvent) =
-            when (event) {
-                is GameEvent.OptionSelected -> reduce(GameAction.Answered(event.questionNumber, event.index, moment()))
-
-                // Rendirse llega con US-85.
-                GameEvent.SurrenderClicked -> Unit
-            }
 
         /** Muestra cada estado y espera a lo que lo cambia solo. Si antes se responde, la espera se cancela. */
         private suspend fun play(start: StartGameResult.Ready) {
@@ -163,13 +197,44 @@ class GameViewModel
                     }
 
                     is GameState.Finished -> {
-                        // Se sigue viendo la última respuesta. Si se cierra la pantalla, el guardado no se corta.
-                        val saving = applicationScope.async { finishGame(start.userId, mode, state.answers) }
-                        _uiState.value = GameUiState.Finished(saveFailed = saving.await() == WriteResult.Unexpected)
+                        finish(start.userId, state)
                     }
                 }
             }
         }
+
+        /** Guarda los repasos y muestra el resumen. No termina: atiende los reintentos y mira si se puede volver a jugar. */
+        private suspend fun finish(
+            userId: String,
+            finished: GameState.Finished,
+        ) = coroutineScope {
+            // Mientras se guarda se sigue viendo la última respuesta.
+            val saveFailed = !save(userId, finished)
+            // Hasta que se sepa, se puede: acaba de jugar, y si no hay palabras `StartGame` lo dirá.
+            _uiState.value = GameUiState.Finished(finished.summary(userId).toUi(), canPlayAgain = true, saveFailed)
+            launch {
+                observePracticeStatus()
+                    // El error ya está informado: se conserva lo que se veía.
+                    .catch { }
+                    .collect { status -> updateSummary { it.copy(canPlayAgain = status.missingWords == 0) } }
+            }
+            for (retry in saveRetries) {
+                updateSummary { it.copy(saveFailed = false) }
+                val failedAgain = !save(userId, finished)
+                updateSummary { it.copy(saveFailed = failedAgain) }
+            }
+        }
+
+        /** Si se cierra la pantalla, el guardado no se corta. */
+        private suspend fun save(
+            userId: String,
+            finished: GameState.Finished,
+        ): Boolean = applicationScope.async { finishGame(userId, mode, finished.answers) }.await() == WriteResult.Done
+
+        private fun updateSummary(change: (GameUiState.Finished) -> GameUiState.Finished) =
+            _uiState.update { if (it is GameUiState.Finished) change(it) else it }
+
+        private fun GameSummary.toUi() = GameSummaryUi(mode, correct.toImmutableList(), failed.toImmutableList(), isVocabularyCompleted)
 
         private fun reduce(action: GameAction) = game.update { state -> state?.let { engine.reduce(it, action) } }
 

@@ -92,6 +92,17 @@
     <string name="game_seconds">%1$d s</string>
     <string name="game_correct">Correct</string>
     <string name="game_incorrect">Incorrect. The answer is %1$s</string>
+    <string name="summary_title">Game summary</string>
+    <plurals name="summary_failed_count">
+        <item quantity="one">%1$d mistake</item>
+        <item quantity="other">%1$d mistakes</item>
+    </plurals>
+    <string name="summary_vocabulary_completed">You\'ve reviewed all your vocabulary!</string>
+    <string name="summary_failed">Incorrect</string>
+    <string name="summary_correct">Correct</string>
+    <string name="summary_play_again">Play again</string>
+    <string name="summary_back">Back</string>
+    <string name="summary_save_failed">Your progress couldn\'t be saved</string>
 
     <string name="profile_empty">Here you\'ll see your friends, your latest games and your records.</string>
     <string name="settings">Settings</string>
