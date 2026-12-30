@@ -6,6 +6,22 @@
         <meta-data
             android:name="firebase_crashlytics_collection_enabled"
             android:value="false" />
+
+        <!-- Prueba de concepto de la vinculación (US-90). Se borra al anotar el resultado. -->
+        <activity
+            android:name="com.translateme.alvaro.data.account.LinkProbeActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:exported="true"
+            android:label="@string/link_probe_label">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="webClientId"
+                android:value="@string/default_web_client_id" />
+        </activity>
     </application>
 
 </manifest>
