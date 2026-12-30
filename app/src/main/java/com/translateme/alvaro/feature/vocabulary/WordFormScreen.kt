@@ -1,5 +1,13 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,14 +16,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
@@ -46,10 +58,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.translation.TranslationCandidate
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.WordRules
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppTextField
+import com.translateme.alvaro.ui.components.CandidateList
 import com.translateme.alvaro.ui.components.ConfirmDialog
 import com.translateme.alvaro.ui.components.DialogAction
 import com.translateme.alvaro.ui.components.LocalAppLayout
@@ -61,7 +75,11 @@ import com.translateme.alvaro.ui.navigation.OnCloseRequest
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.first
+
+private const val SUGGESTIONS_ANIMATION_MILLIS = 250
 
 @Composable
 fun WordFormRoute(
@@ -149,7 +167,7 @@ fun WordFormContent(
                 modifier = Modifier.weight(1f, fill = false).padding(horizontal = margin),
                 horizontalArrangement = Arrangement.spacedBy(spacing.xl),
             ) {
-                ScrollingColumn(Modifier.weight(1f)) { Fields(state, termField, translationField) }
+                ScrollingColumn(Modifier.weight(1f)) { Fields(state, termField, translationField, onEvent) }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(spacing.m)) {
                     ScrollingColumn(Modifier.weight(1f, fill = false)) { PartOfSpeechPicker(state.partOfSpeech, onEvent) }
                     SaveButton(state, onEvent)
@@ -157,7 +175,7 @@ fun WordFormContent(
             }
         } else {
             ScrollingColumn(Modifier.weight(1f, fill = false).padding(horizontal = margin)) {
-                Fields(state, termField, translationField)
+                Fields(state, termField, translationField, onEvent)
                 PartOfSpeechPicker(state.partOfSpeech, onEvent)
             }
             Column(Modifier.padding(horizontal = margin), Arrangement.spacedBy(spacing.m)) { SaveButton(state, onEvent) }
@@ -238,8 +256,10 @@ private fun Fields(
     state: WordFormUiState,
     termField: TextFieldState,
     translationField: TextFieldState,
+    onEvent: (WordFormEvent) -> Unit,
 ) {
     val termFocus = remember { FocusRequester() }
+    val translationFocus = remember { FocusRequester() }
     // Solo al abrirlo con una palabra nueva o al vaciarlo: al girar, el foco podría estar ya en otro campo.
     var hasTakenFocus by rememberSaveable(state.clearedCount) { mutableStateOf(state.isEditing) }
     val window = LocalWindowInfo.current
@@ -255,15 +275,98 @@ private fun Fields(
         label = stringResource(R.string.word_form_term),
         modifier = Modifier.focusRequester(termFocus),
         errorMessage = state.termError?.text(),
-        keyboardOptions = fieldKeyboard(ImeAction.Next),
+        // Al editar no se traduce hasta US-66.
+        keyboardOptions = fieldKeyboard(if (state.isEditing) ImeAction.Next else ImeAction.Done),
+        onKeyboardAction =
+            KeyboardActionHandler {
+                onEvent(WordFormEvent.TermImeDone)
+                translationFocus.requestFocus()
+            }.takeUnless { state.isEditing },
     )
-    AppTextField(
-        state = translationField,
-        label = stringResource(R.string.word_form_translation),
-        errorMessage = state.translationError?.text(),
-        keyboardOptions = fieldKeyboard(ImeAction.Done),
+    // Juntos: cerrada, la zona de sugerencias no deja hueco.
+    Column {
+        AppTextField(
+            state = translationField,
+            label = stringResource(R.string.word_form_translation),
+            modifier = Modifier.focusRequester(translationFocus),
+            errorMessage = state.translationError?.text(),
+            keyboardOptions = fieldKeyboard(ImeAction.Done),
+        )
+        SuggestionsZone(state.suggestions, onSelect = { onEvent(WordFormEvent.CandidateSelected(it)) })
+    }
+}
+
+private fun <T> suggestionsAnimation() = tween<T>(SUGGESTIONS_ANIMATION_MILLIS, easing = EaseOut)
+
+/** Se despliega y se repliega con una animación, y su alto se adapta a lo que haya. */
+@Composable
+private fun ColumnScope.SuggestionsZone(
+    suggestions: SuggestionsUi,
+    onSelect: (Int) -> Unit,
+) {
+    // Mientras se repliega sigue lo último que había.
+    var lastShown by remember { mutableStateOf(suggestions) }
+    if (suggestions != SuggestionsUi.Idle) lastShown = suggestions
+    AnimatedVisibility(
+        visible = suggestions != SuggestionsUi.Idle,
+        enter = expandVertically(suggestionsAnimation()) + fadeIn(suggestionsAnimation()),
+        exit = shrinkVertically(suggestionsAnimation()) + fadeOut(suggestionsAnimation()),
+    ) {
+        Box(Modifier.fillMaxWidth().animateContentSize(suggestionsAnimation()).padding(top = LocalAppSpacing.current.m)) {
+            when (val shown = lastShown) {
+                SuggestionsUi.Idle -> {}
+
+                SuggestionsUi.Loading -> {
+                    Translating()
+                }
+
+                is SuggestionsUi.Candidates -> {
+                    Candidates(shown, onSelect)
+                }
+
+                SuggestionsUi.NotFound -> {
+                    NoTranslation()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Translating() =
+    Column(verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s)) {
+        LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp))
+        SuggestionsText(stringResource(R.string.word_form_translating))
+    }
+
+@Composable
+private fun Candidates(
+    candidates: SuggestionsUi.Candidates,
+    onSelect: (Int) -> Unit,
+) {
+    val count = candidates.items.size
+    val description = pluralStringResource(R.plurals.word_form_translations, count, count)
+    CandidateList(
+        translations = candidates.items.map { it.translation }.toImmutableList(),
+        selectedIndex = candidates.selectedIndex,
+        onSelect = onSelect,
+        modifier =
+            Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = description
+            },
     )
 }
+
+@Composable
+private fun NoTranslation() =
+    SuggestionsText(stringResource(R.string.word_form_no_translation), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+
+@Composable
+private fun SuggestionsText(
+    text: String,
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
 /** El teclado propone la primera letra en mayúscula, pero se puede quitar: lo escrito no se cambia. */
 private fun fieldKeyboard(imeAction: ImeAction) = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = imeAction)
@@ -336,6 +439,37 @@ private fun FilledWordFormScreenPreview() =
 @Composable
 private fun EditingWordFormScreenPreview() =
     Preview(WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN), term = "Umweg", translation = "rodeo")
+
+@ScreenPreviews
+@Composable
+private fun TranslatingWordFormScreenPreview() =
+    Preview(WordFormUiState(suggestions = SuggestionsUi.Loading), term = "Umweg", translation = "")
+
+@ScreenPreviews
+@Composable
+private fun TranslatedWordFormScreenPreview() =
+    Preview(
+        state =
+            WordFormUiState(
+                partOfSpeech = PartOfSpeech.NOUN,
+                suggestions =
+                    SuggestionsUi.Candidates(
+                        items =
+                            persistentListOf("rodeo", "desvío", "vuelta", "camino indirecto")
+                                .map { TranslationCandidate(it, PartOfSpeech.NOUN) }
+                                .toImmutableList(),
+                        selectedIndex = 0,
+                    ),
+                canSave = true,
+            ),
+        term = "Umweg",
+        translation = "rodeo",
+    )
+
+@ScreenPreviews
+@Composable
+private fun NotFoundWordFormScreenPreview() =
+    Preview(WordFormUiState(suggestions = SuggestionsUi.NotFound), term = "Umwegg", translation = "")
 
 /** En un sheet o en un panel como los de la app, que no se pueden usar aquí. */
 @Composable

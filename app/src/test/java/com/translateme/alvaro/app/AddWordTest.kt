@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -58,6 +59,11 @@ import com.translateme.alvaro.domain.language.SelectStudyLanguage
 import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.domain.translation.FakeTranslator
+import com.translateme.alvaro.domain.translation.TranslateWord
+import com.translateme.alvaro.domain.translation.TranslationCandidate
+import com.translateme.alvaro.domain.translation.TranslationResult
+import com.translateme.alvaro.domain.translation.TranslationSource
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
@@ -73,6 +79,7 @@ import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.language.LanguagePickerViewModel
 import com.translateme.alvaro.feature.practice.PracticeViewModel
+import com.translateme.alvaro.feature.vocabulary.SuggestionsUi
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
 import com.translateme.alvaro.feature.vocabulary.WordFormEvent
 import com.translateme.alvaro.feature.vocabulary.WordFormUiState
@@ -145,6 +152,11 @@ internal class Vocabulary {
     private val updateWord = UpdateWord(accounts, words, { spanish }, Clock.systemUTC(), reporter)
     private val getWord = GetWord(accounts, words, reporter)
 
+    /** Si no se dice otra cosa, no se puede traducir. */
+    val translator = FakeTranslator()
+    private val translateWord =
+        TranslateWord(accounts, languages, translator, FakeTranslator(), FakeConnectivity(), { spanish }, reporter)
+
     suspend fun add(word: Word) = words.addWord("guest", word)
 
     val practice by lazy {
@@ -173,7 +185,7 @@ internal class Vocabulary {
     fun form(
         wordId: String?,
         savedState: SavedStateHandle,
-    ) = WordFormViewModel(wordId, addWord, updateWord, getWord, deleteWord, savedState)
+    ) = WordFormViewModel(wordId, addWord, updateWord, getWord, deleteWord, translateWord, savedState)
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -200,6 +212,22 @@ class AddWordTest {
 
         compose.onNodeWithText("Nueva palabra").assertDoesNotExist()
         compose.onNodeWithText("Umweg, rodeo, Sustantivo, Nueva").assertIsDisplayed()
+    }
+
+    @Test
+    fun `solo con el termino, la traduccion y el tipo se rellenan solos y se puede guardar`() {
+        vocabulary.translator.answer = { HOUSE }
+        show()
+        compose.onNodeWithText("Añadir").performClick()
+
+        field("Término").performTextInput("Haus")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("hogar").fetchSemanticsNodes().isNotEmpty() }
+
+        field("Traducción").assertTextContains("casa")
+        compose.onNodeWithText("Sustantivo").assertIsSelected()
+        compose.onNodeWithText("Guardar").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Haus, casa, Sustantivo, Nueva").assertIsDisplayed()
     }
 
     @Test
@@ -504,6 +532,72 @@ class WordFormProcessDeathTest {
     }
 
     @Test
+    fun `si la traduccion no era manual, al volver se pide otra vez y se conserva la que se habia elegido`() {
+        val first = Robolectric.buildActivity(AddWordActivity::class.java).setup()
+        settle()
+        first
+            .get()
+            .vocabulary.translator.answer = { HOUSE }
+        val original = first.get().form
+        original.termField.setTextAndPlaceCursorAtEnd("Haus")
+        settle()
+        original.onEvent(WordFormEvent.CandidateSelected(1))
+        settle()
+        val second = killAndRestore(first) { vocabulary.translator.answer = { HOUSE } }
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals(1, (restored.uiState.value.suggestions as SuggestionsUi.Candidates).selectedIndex)
+        assertEquals("hogar", restored.translationField.text.toString())
+        second.pause().stop().destroy()
+        settle()
+    }
+
+    @Test
+    fun `si al volver no se puede traducir, se conserva la candidata que se habia elegido`() {
+        val first = Robolectric.buildActivity(AddWordActivity::class.java).setup()
+        settle()
+        first
+            .get()
+            .vocabulary.translator.answer = { HOUSE }
+        val original = first.get().form
+        original.termField.setTextAndPlaceCursorAtEnd("Haus")
+        settle()
+        original.onEvent(WordFormEvent.CandidateSelected(1))
+        settle()
+        val second = killAndRestore(first)
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals("hogar", restored.translationField.text.toString())
+        assertEquals(WordFormUiState(partOfSpeech = PartOfSpeech.NOUN, canSave = true), restored.uiState.value)
+        second.pause().stop().destroy()
+        settle()
+    }
+
+    @Test
+    fun `si el termino cambio justo antes, al volver no se conserva la candidata del anterior`() {
+        val first = Robolectric.buildActivity(AddWordActivity::class.java).setup()
+        settle()
+        first
+            .get()
+            .vocabulary.translator.answer = { HOUSE }
+        val original = first.get().form
+        original.termField.setTextAndPlaceCursorAtEnd("Haus")
+        settle()
+        original.termField.setTextAndPlaceCursorAtEnd("Maus")
+        val second = killAndRestore(first)
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals("Maus", restored.termField.text.toString())
+        assertEquals("", restored.translationField.text.toString())
+        assertEquals(WordFormUiState(), restored.uiState.value)
+        second.pause().stop().destroy()
+        settle()
+    }
+
+    @Test
     fun `al editar siguen ahi los cambios, no se vuelve a cargar la palabra`() {
         val intent = Intent().putExtra(EDIT, true)
         val first = Robolectric.buildActivity(AddWordActivity::class.java, intent).setup()
@@ -531,7 +625,10 @@ class WordFormProcessDeathTest {
         settle()
     }
 
-    private fun killAndRestore(first: ActivityController<AddWordActivity>): ActivityController<AddWordActivity> {
+    private fun killAndRestore(
+        first: ActivityController<AddWordActivity>,
+        prepare: AddWordActivity.() -> Unit = {},
+    ): ActivityController<AddWordActivity> {
         val saved = Bundle()
         first
             .pause()
@@ -539,19 +636,26 @@ class WordFormProcessDeathTest {
             .saveInstanceState(saved)
             .destroy()
         settle()
-        return Robolectric.buildActivity(AddWordActivity::class.java, first.intent).setup(saved).also { settle() }
+        val second = Robolectric.buildActivity(AddWordActivity::class.java, first.intent)
+        second.get().prepare()
+        return second.setup(saved).also { settle() }
     }
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
 }
 
 private const val EDIT = "edit"
+private val HOUSE =
+    TranslationResult.Success(
+        TranslationSource.ONLINE,
+        listOf(TranslationCandidate("casa", PartOfSpeech.NOUN), TranslationCandidate("hogar", PartOfSpeech.NOUN)),
+    )
 private val WORD = newWord("1", "de", "Umweg", "rodeo", PartOfSpeech.NOUN, Locale.forLanguageTag("es"), Instant.EPOCH)
 
 class AddWordActivity : ComponentActivity() {
     lateinit var form: WordFormViewModel
 
-    private val vocabulary = Vocabulary()
+    internal val vocabulary = Vocabulary()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
