@@ -5,6 +5,7 @@ import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.account.ObserveSession
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.DeleteActiveVocabulary
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
@@ -158,7 +159,7 @@ class SettingsViewModelTest {
         SettingsViewModel(
             AppVersion(name = "0.1.0", code = 7),
             ObserveSession(accounts, FakeErrorReporter()),
-            ObserveVocabulary(accounts, languages, repository, FakeErrorReporter()),
+            ObserveVocabulary(accounts, languages, repository, SrsConfig(), FakeErrorReporter()),
             DeleteActiveVocabulary(accounts, languages, repository, Clock.systemUTC(), FakeErrorReporter()),
             { Locale.forLanguageTag("es") },
             CoroutineScope(UnconfinedTestDispatcher()),

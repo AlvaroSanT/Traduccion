@@ -1,11 +1,15 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -14,13 +18,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -39,8 +48,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -54,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,6 +75,7 @@ import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.WordSort
 import com.translateme.alvaro.ui.components.AddButton
 import com.translateme.alvaro.ui.components.AddButtonHeight
 import com.translateme.alvaro.ui.components.AppLayout
@@ -75,6 +89,7 @@ import com.translateme.alvaro.ui.components.LanguageButton
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.MainNavigationArea
+import com.translateme.alvaro.ui.components.MasteryFilterChip
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
 import com.translateme.alvaro.ui.components.WordCard
@@ -82,11 +97,17 @@ import com.translateme.alvaro.ui.navigation.VocabularyKey
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlin.math.roundToInt
 
 /** Lo que baja el icono de Ajustes en la barra de Perfil: los dos quedan a la misma distancia de arriba. */
 private val LanguageButtonTopMargin = 20.dp
+
+/** Lo que sobra a cada lado del icono en un botón de 48 dp. */
+private val IconButtonInset = 12.dp
 
 /** Cuánto hay que deslizar una palabra para borrarla, respecto a su ancho. */
 private const val DELETE_THRESHOLD = 0.4f
@@ -149,7 +170,7 @@ fun VocabularyScreen(
         topBar = {
             if (state.language != null) {
                 val isDownloading = state.modelStatus == ModelStatus.DOWNLOADING
-                VocabularyTopBar(state.language, isDownloading, onLanguageClick, barState.takeIf { hidesBar })
+                VocabularyTopBar(state, state.language, isDownloading, onEvent, onLanguageClick, barState.takeIf { hidesBar })
             }
         },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
@@ -176,13 +197,24 @@ fun VocabularyScreen(
                 }
             }
 
+            VocabularyContent.NoResults -> {
+                FullScreen(Modifier.padding(padding)) {
+                    EmptyState(
+                        icon = R.drawable.ic_search,
+                        text = stringResource(R.string.vocabulary_no_results),
+                        actionText = stringResource(R.string.vocabulary_clear_filters),
+                        onActionClick = { onEvent(VocabularyEvent.ClearFiltersClicked) },
+                    )
+                }
+            }
+
             is VocabularyContent.Words -> {
                 val languageCode = state.language?.code.orEmpty()
                 WordList(
                     words = state.content.items,
                     languageCode = languageCode,
-                    // Cada idioma, con su scroll: al cambiar, el nuevo se ve desde la primera palabra.
-                    listState = key(languageCode) { rememberLazyListState() },
+                    // Cada idioma, orden y filtro, con su scroll: al cambiar, la lista se ve desde la primera palabra.
+                    listState = key(state.listKey()) { rememberLazyListState() },
                     onWordClick = onWordClick,
                     onWordSwipe = { onEvent(VocabularyEvent.WordSwiped(it)) },
                     hasFailed = state.errorMessage != null,
@@ -194,6 +226,10 @@ fun VocabularyScreen(
         }
     }
 }
+
+/** Un texto, para que la posición guardada se recupere en otro proceso: el `hashCode` de un enum cambia. */
+private fun VocabularyUiState.listKey() =
+    (listOf(language?.code.orEmpty(), sort.name) + levelFilter.sorted().map { it.name }).joinToString()
 
 /** Cada vez que cambia [count] vuelve a salir, con el tiempo desde cero. Si la pantalla se va antes, no confirma nada. */
 @Composable
@@ -217,12 +253,14 @@ private fun DeletionSnackbar(
     }
 }
 
-/** Crece con la fuente, a diferencia de la de Material. Con [hidingState] se esconde lo que él diga. */
+/** Sin palabras, solo el idioma. Crece con la fuente, a diferencia de la de Material. Con [hidingState] se esconde lo que él diga. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VocabularyTopBar(
+    state: VocabularyUiState,
     language: LanguageUi,
     isDownloading: Boolean,
+    onEvent: (VocabularyEvent) -> Unit,
     onLanguageClick: () -> Unit,
     hidingState: TopAppBarState?,
 ) = Surface(Modifier.fillMaxWidth()) {
@@ -238,15 +276,94 @@ private fun VocabularyTopBar(
                     layout(bar.width, bar.height + offset) { bar.place(0, offset) }
                 }.onSizeChanged { hidingState.heightOffsetLimit = -it.height.toFloat() }
         }
-    Box(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).then(hiding).fillMaxWidth(), Alignment.Center) {
+    val hasWords = state.content is VocabularyContent.Words || state.content == VocabularyContent.NoResults
+    Column(
+        modifier = Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).then(hiding).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val spacing = LocalAppSpacing.current
         val margin = sideMargin()
-        Box(
-            Modifier
-                .padding(start = margin, top = LanguageButtonTopMargin, end = margin, bottom = LocalAppSpacing.current.s)
-                .contentWidth(),
+        Row(
+            modifier =
+                Modifier
+                    .padding(start = margin, top = LanguageButtonTopMargin, end = margin, bottom = if (hasWords) spacing.xs else spacing.s)
+                    .contentWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            LanguageButton(language, onLanguageClick, isDownloading = isDownloading)
+            LanguageButton(language, onLanguageClick, Modifier.weight(1f, fill = false), isDownloading)
+            // El icono, no su área táctil, queda alineado con las tarjetas.
+            if (hasWords) SortButton(state.sort, { onEvent(VocabularyEvent.SortSelected(it)) }, Modifier.offset(x = IconButtonInset))
         }
+        if (hasWords) LevelFilter(state.levelFilter, onToggle = { onEvent(VocabularyEvent.LevelToggled(it)) })
+    }
+}
+
+@Composable
+private fun SortButton(
+    sort: WordSort,
+    onSelect: (WordSort) -> Unit,
+    modifier: Modifier,
+) = Box(modifier) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    IconButton(onClick = { isOpen = true }) {
+        Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.vocabulary_sort))
+    }
+    DropdownMenu(
+        expanded = isOpen,
+        onDismissRequest = { isOpen = false },
+        shape = MaterialTheme.shapes.medium,
+        containerColor = MaterialTheme.colorScheme.surfaceBright,
+    ) {
+        SortMenuItems(sort) {
+            isOpen = false
+            onSelect(it)
+        }
+    }
+}
+
+@Composable
+private fun SortMenuItems(
+    selected: WordSort,
+    onSelect: (WordSort) -> Unit,
+) = WordSort.entries.forEach { sort ->
+    val check: @Composable () -> Unit = { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
+    DropdownMenuItem(
+        text = { Text(stringResource(sort.label), style = MaterialTheme.typography.bodyLarge) },
+        onClick = { onSelect(sort) },
+        modifier = Modifier.semantics { this.selected = sort == selected },
+        trailingIcon = check.takeIf { sort == selected },
+    )
+}
+
+@get:StringRes
+private val WordSort.label: Int
+    get() =
+        when (this) {
+            WordSort.RECENT -> R.string.word_sort_recent
+            WordSort.ALPHABETICAL -> R.string.word_sort_alphabetical
+            WordSort.NEXT_REVIEW -> R.string.word_sort_next_review
+            WordSort.MOST_FAILED -> R.string.word_sort_most_failed
+        }
+
+@Composable
+private fun LevelFilter(
+    selected: ImmutableSet<MasteryLevel>,
+    onToggle: (MasteryLevel) -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val margin = Modifier.padding(horizontal = sideMargin())
+    Row(
+        // En el móvil los chips llegan hasta el borde de la pantalla al deslizarlos; en el resto, hasta el de la lista.
+        modifier =
+            if (LocalAppLayout.current == AppLayout.COMPACT) {
+                Modifier.fillMaxWidth().horizontalScroll(scroll).then(margin)
+            } else {
+                margin.contentWidth().horizontalScroll(scroll)
+            },
+        horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s),
+    ) {
+        MasteryLevel.entries.forEach { MasteryFilterChip(it, selected = it in selected, onClick = { onToggle(it) }) }
     }
 }
 
@@ -387,6 +504,28 @@ private fun EmptyVocabularyScreenPreview() = Preview(VocabularyContent.Empty)
 
 @ScreenPreviews
 @Composable
+private fun FilteredVocabularyScreenPreview() =
+    Preview(
+        content = VocabularyContent.Words(previewWords.filter { it.masteryLevel <= MasteryLevel.LEARNING }.toImmutableList()),
+        levelFilter = persistentSetOf(MasteryLevel.NEW, MasteryLevel.LEARNING),
+    )
+
+@ScreenPreviews
+@Composable
+private fun NoResultsVocabularyScreenPreview() = Preview(VocabularyContent.NoResults, levelFilter = persistentSetOf(MasteryLevel.MASTERED))
+
+/** Lo de dentro del menú. */
+@ComponentPreviews
+@Composable
+private fun SortMenuPreview() =
+    AppTheme {
+        Surface(color = MaterialTheme.colorScheme.surfaceBright) {
+            Column(Modifier.width(IntrinsicSize.Max)) { SortMenuItems(WordSort.RECENT, onSelect = {}) }
+        }
+    }
+
+@ScreenPreviews
+@Composable
 private fun DeletedWordsVocabularyScreenPreview() = Preview(VocabularyContent.Words(previewWords), pendingDeletionCount = 2)
 
 /** A medio deslizar. */
@@ -413,12 +552,19 @@ private fun SwipedWordPreview() =
 @Composable
 private fun Preview(
     content: VocabularyContent,
+    levelFilter: ImmutableSet<MasteryLevel> = persistentSetOf(),
     pendingDeletionCount: Int = 0,
 ) = AppTheme {
     AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {
         MainNavigationArea {
             VocabularyScreen(
-                state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
+                state =
+                    VocabularyUiState(
+                        LanguageUi("de", "Alemán"),
+                        content,
+                        levelFilter = levelFilter,
+                        pendingDeletionCount = pendingDeletionCount,
+                    ),
                 onEvent = {},
                 onLanguageClick = {},
                 onAddClick = {},

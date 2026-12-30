@@ -114,7 +114,7 @@ internal fun vocabularyViewModel(
     reporter: ErrorReporter,
     models: ModelRepository = FakeModelRepository(),
 ) = VocabularyViewModel(
-    ObserveVocabulary(accounts, languages, words, reporter),
+    ObserveVocabulary(accounts, languages, words, SrsConfig(), reporter),
     ObserveActiveLanguage(accounts, languages, reporter),
     ObserveModelStatus(models, { Locale.forLanguageTag("es") }, reporter),
     ObservePendingDeletionCount(accounts, words, reporter),
@@ -124,6 +124,7 @@ internal fun vocabularyViewModel(
     SrsConfig(),
     { Locale.forLanguageTag("es") },
     CoroutineScope(Dispatchers.Unconfined),
+    SavedStateHandle(),
 )
 
 /** Vocabulario y el formulario de verdad, con sus ViewModels y los repositorios en memoria. */
