@@ -1,4 +1,5 @@
 import { authenticate, type User } from "./auth";
+import { skipWithoutQuota } from "./blocks";
 import { readCache, writeCache } from "./cache";
 import { chain, type Translation, translate } from "./chain";
 import { cleanUp } from "./cleanup";
@@ -14,6 +15,11 @@ export interface Env {
   /** Secreto del Worker. En local, en `.dev.vars`. */
   AZURE_KEY: string;
   AZURE_REGION: string;
+  /** Secreto del Worker, como `AZURE_KEY`. */
+  DEEPL_KEY: string;
+  DEEPL_URL: string;
+  /** Los proveedores activos, por orden de preferencia. */
+  PROVIDERS: string[];
 }
 
 type Result =
@@ -74,7 +80,11 @@ async function respond(request: Request, env: Env, providers: Provider[]): Promi
   }
   if (!allowed) return failure(429, "daily_limit");
 
-  const translation = await translate(input, providers);
+  const translation = await translate(
+    input,
+    providers.map((provider) => skipWithoutQuota(env.DB, provider)),
+  );
+  if (translation === "noQuota") return failure(429, "quota_exhausted");
   if (!translation) return failure(502, "providers_failed");
   await writeCache(env.DB, input, translation).catch(() => {});
   return { status: 200, body: translation, cached: false };
