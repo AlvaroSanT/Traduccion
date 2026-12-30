@@ -7,7 +7,11 @@ import { PROJECT_ID, token } from "./firebase";
 const { MIGRATIONS, ...config } = env as unknown as Env & { MIGRATIONS: D1Migration[] };
 
 /** La configuración de `wrangler.jsonc`, con una base de datos local. */
-export const testEnv: Env = { ...config, FIREBASE_PROJECT_ID: PROJECT_ID };
+export const testEnv: Env = {
+  ...config,
+  FIREBASE_PROJECT_ID: PROJECT_ID,
+  AZURE_KEY: "clave-de-prueba",
+};
 
 export const URL = "https://worker.test/v1/translate";
 export const HAUS = { text: "Haus", from: "de", to: "es" };
