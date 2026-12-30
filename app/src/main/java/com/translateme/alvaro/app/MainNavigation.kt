@@ -20,6 +20,10 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.game.GameMode
+import com.translateme.alvaro.feature.game.AbortReason
+import com.translateme.alvaro.feature.game.GameRoute
+import com.translateme.alvaro.feature.game.GameViewModel
 import com.translateme.alvaro.feature.home.HomeRoute
 import com.translateme.alvaro.feature.practice.PracticeRoute
 import com.translateme.alvaro.feature.practice.PracticeViewModel
@@ -33,7 +37,6 @@ import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
-import com.translateme.alvaro.ui.components.label
 import com.translateme.alvaro.ui.navigation.HomeKey
 import com.translateme.alvaro.ui.navigation.PracticeKey
 import com.translateme.alvaro.ui.navigation.ProfileKey
@@ -126,6 +129,7 @@ private fun ShowUserMessages(
 private fun UserMessage.text(resources: Resources): String =
     when (this) {
         UserMessage.GameInterrupted -> resources.getString(R.string.message_game_interrupted)
+        UserMessage.NotEnoughWords -> resources.getString(R.string.message_not_enough_words)
         UserMessage.WordDeleted -> resources.getString(R.string.message_word_deleted)
         UserMessage.UnexpectedError -> resources.getString(R.string.message_unexpected_error)
     }
@@ -145,6 +149,9 @@ internal fun mainEntry(
         hiltViewModel<WordFormViewModel, WordFormViewModel.Factory> { it.create(wordId) }
     },
     practiceViewModel: @Composable () -> PracticeViewModel = { hiltViewModel() },
+    gameViewModel: @Composable (GameMode) -> GameViewModel = { mode ->
+        hiltViewModel<GameViewModel, GameViewModel.Factory> { it.create(mode) }
+    },
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
@@ -190,9 +197,22 @@ internal fun mainEntry(
             }
         }
 
-        // La partida llega con US-82.
+        // El resumen llega con US-86: hasta entonces, al terminar se vuelve a Práctica.
         is GameKey -> {
-            NavEntry(key) { ProvisionalScreen(key.mode.label, snackbarHostState) }
+            NavEntry(key) {
+                GameRoute(
+                    viewModel = gameViewModel(key.mode),
+                    onAborted = { reason ->
+                        backStacks.closeGame()
+                        userMessages.send(reason.message)
+                    },
+                    onFinished = { saveFailed ->
+                        backStacks.closeGame()
+                        if (saveFailed) userMessages.send(UserMessage.UnexpectedError)
+                    },
+                    snackbarHostState = snackbarHostState,
+                )
+            }
         }
 
         SettingsKey -> {
@@ -209,6 +229,13 @@ internal fun mainEntry(
             error("Falta la pantalla de $key")
         }
     }
+
+private val AbortReason.message: UserMessage
+    get() =
+        when (this) {
+            AbortReason.NOT_ENOUGH_WORDS -> UserMessage.NotEnoughWords
+            AbortReason.UNEXPECTED -> UserMessage.UnexpectedError
+        }
 
 @ScreenPreviews
 @Composable

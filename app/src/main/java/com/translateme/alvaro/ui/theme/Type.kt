@@ -7,6 +7,9 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.translateme.alvaro.R
 
@@ -48,6 +51,25 @@ internal val AppTypography =
 
 /** De la etiqueta de navegación, `labelSmall`, hasta la mitad: al 200 % queda como mínimo en su tamaño normal. */
 internal val NavigationLabelAutoSize = TextAutoSize.StepBased(minFontSize = 6.5.sp, maxFontSize = 13.sp, stepSize = 0.5.sp)
+
+/** La altura de línea de los estilos `display`, para que se ajuste con el tamaño. */
+private val GameTermLineHeight = 1.17.em
+private val GameTermMinSize = 28.sp
+
+/** El término en la partida: [style] es su tamaño máximo. En el idioma [languageCode], para partir bien las palabras largas. */
+internal fun gameTermStyle(
+    style: TextStyle,
+    languageCode: String,
+): TextStyle = style.copy(lineHeight = GameTermLineHeight, hyphens = Hyphens.Auto, localeList = LocaleList(languageCode))
+
+internal fun gameTermAutoSize(style: TextStyle) =
+    TextAutoSize.StepBased(minFontSize = GameTermMinSize, maxFontSize = style.fontSize, stepSize = 1.sp)
+
+/** Lo que ocupa el término en dos líneas con su tamaño mínimo. */
+internal val GameTermMinHeight = GameTermMinSize * 1.17f * 2
+
+/** Con cifras del mismo ancho, para que los segundos no bailen. */
+internal val TextStyle.tabularNumbers get() = copy(fontFeatureSettings = "tnum")
 
 /** Parte de un estilo de Material para conservar cómo reparte el alto de línea. */
 private fun style(

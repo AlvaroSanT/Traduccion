@@ -81,6 +81,22 @@
     </plurals>
     <string name="game_time_attack">Contrarreloj</string>
     <string name="game_time_attack_description">%1$d s y +%2$d s por acierto</string>
+    <string name="game_question">¿Qué significa?</string>
+    <string name="game_surrender">Rendirse</string>
+    <!-- Las vidas que quedan y las del principio, que deciden el plural. -->
+    <plurals name="game_lives">
+        <item quantity="one">%1$d de %2$d vida</item>
+        <item quantity="many">%1$d de %2$d vidas</item>
+        <item quantity="other">%1$d de %2$d vidas</item>
+    </plurals>
+    <plurals name="game_score">
+        <item quantity="one">%1$d acierto</item>
+        <item quantity="many">%1$d de aciertos</item>
+        <item quantity="other">%1$d aciertos</item>
+    </plurals>
+    <string name="game_seconds">%1$d s</string>
+    <string name="game_correct">Correcto</string>
+    <string name="game_incorrect">Incorrecto. La respuesta es %1$s</string>
 
     <string name="profile_empty">Aquí verás tus amigos, tus últimas partidas y tus récords.</string>
     <string name="settings">Ajustes</string>
@@ -107,6 +123,7 @@
     <string name="detail_empty">Selecciona una palabra o añade una nueva</string>
 
     <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
+    <string name="message_not_enough_words">Ya no tienes suficientes palabras para jugar</string>
     <string name="message_word_deleted">Esta palabra se ha borrado en otro dispositivo</string>
     <string name="message_unexpected_error">Algo ha fallado. Inténtalo de nuevo.</string>
 </resources>
