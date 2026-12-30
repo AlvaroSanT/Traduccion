@@ -86,17 +86,26 @@ class GameScreenTest {
     }
 
     @Test
-    fun `al perder una vida, su corazon se encoge y pasa a contorno en 300 ms`() {
+    fun `las vidas que quedan son corazones blancos`() {
         show(playing())
-        val whole = filledWidth(heart = 2)
+
+        repeat(3) { heart -> assertTrue("Corazón $heart", heartPixels(heart).any { it == LightAppColors.onGameSurface }) }
+        repeat(3) { heart -> assertTrue("Corazón $heart", heartPixels(heart).none { it == LightAppColors.gameAccent }) }
+    }
+
+    @Test
+    fun `al perder una vida, su corazon crece y se desvanece en 300 ms sin dejar contorno`() {
+        show(playing())
+        val whole = paintedWidth(heart = 2)
         compose.mainClock.autoAdvance = false
 
         loseLife()
         compose.mainClock.advanceTimeBy(LIFE_LOST_MILLIS / 2)
 
-        val halfway = filledWidth(heart = 2)
-        assertTrue("De $whole a $halfway", halfway in 1 until whole)
-        assertEquals(listOf(whole, whole), listOf(filledWidth(heart = 0), filledWidth(heart = 1)))
+        val halfway = paintedWidth(heart = 2)
+        assertTrue("De $whole a $halfway", halfway > whole)
+        assertTrue("Sigue opaco", heartPixels(heart = 2).none { it == LightAppColors.onGameSurface })
+        assertEquals(listOf(whole, whole), listOf(paintedWidth(heart = 0), paintedWidth(heart = 1)))
 
         // El fotograma de más es el que tarda en empezar.
         compose.mainClock.advanceTimeBy(LIFE_LOST_MILLIS / 2 + 32)
@@ -328,13 +337,14 @@ class GameScreenTest {
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
     }
 
-    private fun assertLost(heart: Int) {
-        assertEquals("Relleno", 0, filledWidth(heart))
-        assertTrue("Sin contorno", heartColumns(heart).any { LightAppColors.gameInactive in it })
-    }
+    /** Donde estaba el corazón no queda nada, tampoco el contorno. */
+    private fun assertLost(heart: Int) = assertEquals("Queda algo pintado", 0, paintedWidth(heart))
 
-    /** Cuántas columnas de píxeles del corazón tienen el color de las vidas que quedan. */
-    private fun filledWidth(heart: Int): Int = heartColumns(heart).count { LightAppColors.gameAccent in it }
+    /** Cuántas columnas de píxeles del hueco del corazón tienen algo que no es el fondo. */
+    private fun paintedWidth(heart: Int): Int =
+        heartColumns(heart).count { column -> column.any { it != LightAppColors.gameSurface } }
+
+    private fun heartPixels(heart: Int): List<Color> = heartColumns(heart).flatten()
 
     private fun heartColumns(heart: Int): List<List<Color>> {
         val pixels = compose.onNodeWithContentDescription("de 3 vidas", substring = true).captureToImage().toPixelMap()
