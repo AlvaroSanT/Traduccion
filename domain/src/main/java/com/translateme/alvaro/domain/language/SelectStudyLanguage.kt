@@ -17,11 +17,13 @@ class SelectStudyLanguage
         private val clock: Clock,
         private val errorReporter: ErrorReporter,
     ) {
-        /** Lo elige para el usuario de la sesión. */
+        /** Lo elige para el usuario de la sesión. Lo borrado hasta entonces ya no se puede deshacer. */
         suspend operator fun invoke(languageCode: String): SelectLanguageResult =
             errorReporter.catchUnexpected(onUnexpected = { SelectLanguageResult.Unexpected }) {
                 val session = checkNotNull(accounts.observeSession().first()) { "No hay sesión" }
-                languages.selectLanguage(session.userId, languageCode, clock.instant())
+                val now = clock.instant()
+                vocabulary.confirmDeletions(session.userId, now)
+                languages.selectLanguage(session.userId, languageCode, now)
                 SelectLanguageResult.Selected
             }
     }

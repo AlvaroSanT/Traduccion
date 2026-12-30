@@ -121,7 +121,12 @@ fun WordFormContent(
         verticalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
         // La X lleva su propio margen hasta los 48 dp.
-        Header(title, onCloseClick = { onEvent(WordFormEvent.CloseRequested) }, Modifier.padding(start = margin, end = margin - spacing.m))
+        Header(
+            title = title,
+            onDeleteClick = { onEvent(WordFormEvent.DeleteClicked) }.takeIf { state.isEditing },
+            onCloseClick = { onEvent(WordFormEvent.CloseRequested) },
+            modifier = Modifier.padding(start = margin, end = margin - spacing.m),
+        )
         if (layout == AppLayout.SHORT) {
             Row(
                 modifier = Modifier.weight(1f, fill = false).padding(horizontal = margin),
@@ -168,10 +173,20 @@ private fun DuplicateDialog(
 @Composable
 private fun Header(
     title: String,
+    onDeleteClick: (() -> Unit)?,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) = Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    if (onDeleteClick != null) {
+        IconButton(onClick = onDeleteClick) {
+            Icon(
+                painter = painterResource(R.drawable.ic_delete),
+                contentDescription = stringResource(R.string.delete),
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
     IconButton(onClick = onCloseClick) {
         Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close))
     }

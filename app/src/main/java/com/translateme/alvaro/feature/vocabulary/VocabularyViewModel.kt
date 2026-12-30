@@ -3,6 +3,7 @@ package com.translateme.alvaro.feature.vocabulary
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.common.ApplicationScope
+import com.translateme.alvaro.domain.common.WriteResult
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.srs.masteryLevel
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -93,6 +95,9 @@ class VocabularyViewModel
     ) : ViewModel() {
         private val errorMessage = MutableStateFlow<VocabularyError?>(null)
 
+        // Si falla, ya está informado: sin aviso no se puede deshacer, pero la lista se sigue viendo.
+        private val pendingDeletionCount = observePendingDeletionCount().catch { emit(0) }.conflate()
+
         val uiState: StateFlow<VocabularyUiState> =
             observeVocabulary()
                 .map { it.toUiState() }
@@ -102,16 +107,26 @@ class VocabularyViewModel
                 .conflate()
                 // Para que el aviso salga aunque falle antes de la primera lista.
                 .onStart { emit(lastState()) }
+                .combine(pendingDeletionCount) { state, count -> state.copy(pendingDeletionCount = count) }
                 .combine(errorMessage) { state, error -> state.copy(errorMessage = error) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), VocabularyUiState())
 
         fun onEvent(event: VocabularyEvent) =
             when (event) {
-                is VocabularyEvent.WordSwiped -> Unit
-                VocabularyEvent.UndoDeletionClicked -> Unit
-                VocabularyEvent.DeletionSnackbarDismissed -> Unit
+                is VocabularyEvent.WordSwiped -> write { deleteWord(event.id) }
+                VocabularyEvent.UndoDeletionClicked -> write { undoDeletions() }
+                VocabularyEvent.DeletionSnackbarDismissed -> confirm()
                 VocabularyEvent.ErrorConsumed -> errorMessage.value = null
             }
+
+        private fun write(action: suspend () -> WriteResult) {
+            viewModelScope.launch { if (action() == WriteResult.Unexpected) errorMessage.value = VocabularyError.UNEXPECTED }
+        }
+
+        /** Si falla no se avisa: las palabras siguen ocultas y se borrarán al salir o en el próximo arranque. */
+        private fun confirm() {
+            applicationScope.launch { confirmDeletions() }
+        }
 
         private fun lastState() = uiState.value
 

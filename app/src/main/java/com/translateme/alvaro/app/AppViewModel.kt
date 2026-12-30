@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -46,7 +47,9 @@ class AppViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), AppUiState.Loading)
 
         /** Se ha salido de Vocabulario: ya no se puede deshacer lo borrado. */
-        fun onVocabularyLeft() = Unit
+        fun onVocabularyLeft() {
+            applicationScope.launch { confirmDeletions() }
+        }
 
         private fun isLoading() = uiState.value == AppUiState.Loading
 

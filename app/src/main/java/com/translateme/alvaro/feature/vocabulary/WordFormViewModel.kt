@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
 import androidx.lifecycle.viewmodel.compose.saveable
+import com.translateme.alvaro.domain.common.WriteResult
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.AddWordResult
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
@@ -135,6 +136,7 @@ class WordFormViewModel
                 }
 
                 WordFormEvent.DeleteClicked -> {
+                    delete()
                 }
 
                 WordFormEvent.CloseRequested -> {
@@ -185,6 +187,18 @@ class WordFormViewModel
                         addWord(term, translation, partOfSpeech.value).toSaving()
                     } else {
                         updateWord(wordId, term, translation, partOfSpeech.value).toSaving()
+                    }
+            }
+        }
+
+        private fun delete() {
+            if (wordId == null || saving.value.isActive) return
+            saving.value = Saving(isActive = true)
+            viewModelScope.launch {
+                saving.value =
+                    when (deleteWord(wordId)) {
+                        WriteResult.Done -> closing(WordFormResult.Close)
+                        WriteResult.Unexpected -> Saving(hasFailed = true)
                     }
             }
         }

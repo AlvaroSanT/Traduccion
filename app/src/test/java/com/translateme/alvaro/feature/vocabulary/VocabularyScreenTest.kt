@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
@@ -61,6 +62,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -87,6 +89,13 @@ class VocabularyScreenTest {
     private val events = mutableListOf<VocabularyEvent>()
     private var selectedWordId by mutableStateOf<String?>(null)
     private var state by mutableStateOf(VocabularyUiState(german, words(50)))
+
+    /** Un aviso abierto al acabar bloquearía el test siguiente. */
+    @After
+    fun closeSnackbar() {
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+    }
 
     @Test
     fun `muestra el idioma, el contador, cada palabra y Añadir`() {
@@ -360,7 +369,7 @@ class VocabularyScreenTest {
         state = state.copy(pendingDeletionCount = 1)
         compose.onNodeWithText("Palabra borrada").assertIsDisplayed()
 
-        compose.onNodeWithText("Deshacer").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Deshacer").assertTouchHeightIsEqualTo(48.dp).performClick()
         compose.waitForIdle()
 
         assertEquals(listOf<VocabularyEvent>(VocabularyEvent.UndoDeletionClicked), events)
@@ -442,6 +451,7 @@ class VocabularyScreenTest {
                         onLanguageClick = {},
                         onAddClick = {},
                         onWordClick = {},
+                        onDeleteWord = {},
                         selectedWordId = null,
                         snackbarHostState = remember { SnackbarHostState() },
                     )

@@ -12,7 +12,6 @@ import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import javax.inject.Inject
@@ -78,16 +77,23 @@ internal class RoomVocabularyRepository
             userId: String,
             id: String,
             now: Instant,
-        ) = Unit
+        ) = wordDao.markForDeletion(userId, id, now.toEpochMilli())
 
-        override fun observePendingDeletionCount(userId: String): Flow<Int> = flowOf(0)
+        override fun observePendingDeletionCount(userId: String): Flow<Int> = wordDao.observePendingDeletionCount(userId)
 
-        override suspend fun undoDeletions(userId: String) = Unit
+        override suspend fun undoDeletions(userId: String) = wordDao.undoDeletions(userId)
 
         override suspend fun confirmDeletions(
             userId: String,
             now: Instant,
-        ) = Unit
+        ) = database.withWriteTransaction {
+            // Lo de un invitado nunca se sube: no hay a quién contarle que se ha borrado.
+            wordDao.deletePendingOfGuest(userId)
+            reviewLogDao.deleteOfPendingDeletions(userId)
+            for (word in wordDao.getPendingDeletions(userId)) {
+                wordDao.update(word.toTombstone(deletedAt = now.toEpochMilli(), pendingRevision = idGenerator.newId()))
+            }
+        }
 
         private companion object {
             /** Lo que devuelve Room por cada fila que ya existía. */
