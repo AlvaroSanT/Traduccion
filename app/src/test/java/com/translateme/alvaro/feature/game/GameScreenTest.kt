@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -49,6 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val TERM = "Umweg"
 private const val CORRECT = 1
 private const val WRONG = 3
+private const val LIFE_LOST_MILLIS = 300L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
@@ -81,6 +83,47 @@ class GameScreenTest {
             .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("2 de 3 vidas").assertIsDisplayed()
         compose.onNodeWithContentDescription("4 aciertos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `al perder una vida, su corazon se encoge y pasa a contorno en 300 ms`() {
+        show(playing())
+        val whole = filledWidth(heart = 2)
+        compose.mainClock.autoAdvance = false
+
+        loseLife()
+        compose.mainClock.advanceTimeBy(LIFE_LOST_MILLIS / 2)
+
+        val halfway = filledWidth(heart = 2)
+        assertTrue("De $whole a $halfway", halfway in 1 until whole)
+        assertEquals(listOf(whole, whole), listOf(filledWidth(heart = 0), filledWidth(heart = 1)))
+
+        // El fotograma de más es el que tarda en empezar.
+        compose.mainClock.advanceTimeBy(LIFE_LOST_MILLIS / 2 + 32)
+
+        assertLost(heart = 2)
+        compose.onNodeWithContentDescription("2 de 3 vidas").assertIsDisplayed()
+    }
+
+    @Test
+    fun `con las animaciones desactivadas la vida se pierde sin animacion`() {
+        motionScale.scaleFactor = 0f
+        show(playing())
+        compose.mainClock.autoAdvance = false
+
+        loseLife()
+
+        assertLost(heart = 2)
+    }
+
+    @Test
+    fun `una vida que ya estaba perdida no se vuelve a animar al recrear la pantalla`() {
+        compose.mainClock.autoAdvance = false
+
+        show(playing(status = GameStatusUi.Lives(remaining = 2, total = 3)))
+        compose.mainClock.advanceTimeByFrame()
+
+        assertLost(heart = 2)
     }
 
     @Test
@@ -270,6 +313,33 @@ class GameScreenTest {
         val pixels = compose.onNodeWithText(options[index]).captureToImage().toPixelMap()
         val iconArea = (0 until pixels.width / 6).flatMap { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
         return pixels[pixels.width / 2, pixels.height / 8] to (content in iconArea)
+    }
+
+    /** Falla la pregunta que se ve y deja pasar los fotogramas en los que se entera la pantalla. */
+    private fun loseLife() {
+        // Con el reloj parado, el cambio no llega a la pantalla si no se avisa.
+        Snapshot.withMutableSnapshot {
+            state =
+                playing(
+                    status = GameStatusUi.Lives(remaining = 2, total = 3),
+                    feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = WRONG),
+                )
+        }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+    }
+
+    private fun assertLost(heart: Int) {
+        assertEquals("Relleno", 0, filledWidth(heart))
+        assertTrue("Sin contorno", heartColumns(heart).any { LightAppColors.gameInactive in it })
+    }
+
+    /** Cuántas columnas de píxeles del corazón tienen el color de las vidas que quedan. */
+    private fun filledWidth(heart: Int): Int = heartColumns(heart).count { LightAppColors.gameAccent in it }
+
+    private fun heartColumns(heart: Int): List<List<Color>> {
+        val pixels = compose.onNodeWithContentDescription("de 3 vidas", substring = true).captureToImage().toPixelMap()
+        val width = pixels.width / 3
+        return (heart * width until (heart + 1) * width).map { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
     }
 
     private fun assertAnnounced(result: String) =
