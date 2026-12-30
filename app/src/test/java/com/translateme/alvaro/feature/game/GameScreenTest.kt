@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.game
 
+import android.os.SystemClock
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.SnackbarHostState
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -49,11 +51,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 private const val TERM = "Umweg"
 private const val CORRECT = 1
 private const val WRONG = 3
 private const val LIFE_LOST_MILLIS = 300L
+private const val BONUS_MILLIS = 300L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
@@ -162,6 +167,105 @@ class GameScreenTest {
         show(playing(status = GameStatusUi.Time(GameClock.Paused(7_400), barMaxMillis = 15_000)))
 
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(8_000f / 15_000, 0f..1f))).assertIsDisplayed()
+    }
+
+    @Test
+    fun `una partida nueva empieza con 15 s y la barra se vacia con el tiempo`() {
+        compose.mainClock.autoAdvance = false
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+
+        // Dibujar también adelanta el reloj, más o menos según la máquina: la barra está entre lo de antes y lo de después.
+        fun left() = (deadline - SystemClock.elapsedRealtime()) / 15_000f
+
+        fun assertProgressSince(before: Float) {
+            val shown = progress()
+            assertTrue("$shown no está entre ${left()} y $before", shown in left()..before)
+        }
+
+        val atStart = left()
+        show(playing(status = GameStatusUi.Time(GameClock.Running(deadline), barMaxMillis = 15_000)))
+        assertProgressSince(atStart)
+        compose.onNodeWithText("15 s").assertIsDisplayed()
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(6))
+        val afterSixSeconds = left()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        assertProgressSince(afterSixSeconds)
+        compose.onNodeWithText("9 s").assertIsDisplayed()
+    }
+
+    @Test
+    fun `con mas de 5 s la barra es blanca y los segundos no llevan pildora`() {
+        show(playing(status = time(5_001)))
+
+        assertTrue(LightAppColors.gameAccent !in pixels(compose.onNodeWithText("6 s")))
+        assertTrue(LightAppColors.gameAccent !in pixels(compose.onNode(isTimeBar)))
+        assertTrue(LightAppColors.onGameSurface in pixels(compose.onNode(isTimeBar)))
+        compose.onNodeWithContentDescription("Últimos 5 segundos").assertDoesNotExist()
+    }
+
+    @Test
+    fun `con 5 s la barra cambia de color y los segundos van en una pildora`() {
+        show(playing(status = time(5_000)))
+
+        val seconds = pixels(compose.onNodeWithText("5 s"))
+        assertTrue(LightAppColors.gameAccent in seconds)
+        assertTrue(LightAppColors.onGameAccent in seconds)
+        assertTrue(LightAppColors.gameAccent in pixels(compose.onNode(isTimeBar)))
+        assertTrue(LightAppColors.onGameSurface !in pixels(compose.onNode(isTimeBar)))
+    }
+
+    @Test
+    fun `al quedar 5 s se avisa, y el aviso no cambia con cada segundo`() {
+        show(playing(status = time(5_000)))
+        assertAnnounced("Últimos 5 segundos")
+
+        state = playing(status = time(2_000))
+
+        compose.onNodeWithText("2 s").assertIsDisplayed()
+        assertAnnounced("Últimos 5 segundos")
+    }
+
+    @Test
+    fun `un acierto que suma tiempo muestra +3 s junto a los segundos hasta la siguiente pregunta`() {
+        show(playing(status = time(7_000), feedback = FeedbackUi(CORRECT, CORRECT, bonusSeconds = 3)))
+
+        compose.onNodeWithText("7 s").assertIsDisplayed()
+        compose.onNodeWithText("+3 s").assertIsDisplayed()
+
+        state = playing(number = 2, status = time(7_000))
+
+        compose.onNodeWithText("+3 s").assertDoesNotExist()
+    }
+
+    @Test
+    fun `un fallo no muestra tiempo sumado`() {
+        show(playing(status = time(7_000), feedback = FeedbackUi(CORRECT, WRONG)))
+
+        compose.onNodeWithText("+", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `+3 s sube 8 dp en 300 ms`() {
+        show(playing(status = time(4_000)))
+        compose.mainClock.autoAdvance = false
+
+        Snapshot.withMutableSnapshot { state = playing(status = time(7_000), feedback = FeedbackUi(CORRECT, CORRECT, bonusSeconds = 3)) }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val start = bounds("+3 s").top
+        compose.mainClock.advanceTimeBy(BONUS_MILLIS + 32)
+
+        assertEquals(8f, (start - bounds("+3 s").top).value, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w360dp-h640dp-hdpi", fontScale = 2f)
+    fun `con la fuente al 200 +3 s cabe entre la bandera y los segundos`() {
+        show(playing(status = time(18_000), score = 12, feedback = FeedbackUi(CORRECT, CORRECT, bonusSeconds = 3)))
+
+        val flag = compose.onNodeWithContentDescription("Rendirse").getUnclippedBoundsInRoot()
+        assertTrue("${bounds("+3 s")} pisa $flag", flag.right <= bounds("+3 s").left)
+        assertTrue("${bounds("+3 s")} pisa ${bounds("18 s")}", bounds("+3 s").right <= bounds("18 s").left)
     }
 
     @Test
@@ -394,6 +498,22 @@ class GameScreenTest {
         val pixels = compose.onNodeWithContentDescription("de 3 vidas", substring = true).captureToImage().toPixelMap()
         val width = pixels.width / 3
         return (heart * width until (heart + 1) * width).map { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
+    }
+
+    private val isTimeBar = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+    private fun progress(): Float =
+        compose
+            .onNode(isTimeBar)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo]
+            .current
+
+    private fun time(remainingMillis: Long) = GameStatusUi.Time(GameClock.Paused(remainingMillis), barMaxMillis = 15_000)
+
+    private fun pixels(node: SemanticsNodeInteraction): Set<Color> {
+        val pixels = node.captureToImage().toPixelMap()
+        return (0 until pixels.width).flatMapTo(mutableSetOf()) { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
     }
 
     private fun assertAnnounced(result: String) =

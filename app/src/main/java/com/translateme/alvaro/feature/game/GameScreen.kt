@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.game.GameMode
@@ -80,13 +82,16 @@ import com.translateme.alvaro.ui.components.DialogAction
 import com.translateme.alvaro.ui.components.FullScreenLoading
 import com.translateme.alvaro.ui.components.GameTopBar
 import com.translateme.alvaro.ui.components.GameTopBarHeight
+import com.translateme.alvaro.ui.components.LAST_SECONDS
 import com.translateme.alvaro.ui.components.LightSystemBarIcons
 import com.translateme.alvaro.ui.components.LivesIndicator
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
+import com.translateme.alvaro.ui.components.SecondsIndicator
 import com.translateme.alvaro.ui.components.TimeBar
 import com.translateme.alvaro.ui.components.TimeBarHeight
+import com.translateme.alvaro.ui.components.TimeBonus
 import com.translateme.alvaro.ui.components.label
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.GameTermMinHeight
@@ -95,7 +100,6 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 import com.translateme.alvaro.ui.theme.game
 import com.translateme.alvaro.ui.theme.gameTermAutoSize
 import com.translateme.alvaro.ui.theme.gameTermStyle
-import com.translateme.alvaro.ui.theme.tabularNumbers
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
@@ -119,6 +123,7 @@ fun GameRoute(
     LaunchedEffect(state) {
         (state as? GameUiState.Aborted)?.let { onAborted(it.reason) }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onEvent(GameEvent.ReturnedToForeground) }
     GameScreen(state, viewModel::onEvent, onBackClick, snackbarHostState)
 }
 
@@ -318,13 +323,21 @@ private fun Header(
 
         is GameStatusUi.Time -> {
             val remaining = remainingMillis(status.clock)
-            GameTopBar(state.score, onSurrenderClick) { Seconds(remaining) }
+            val seconds by remember(remaining) { derivedStateOf { secondsOf(remaining.value) } }
+            val isRunningOut = seconds <= LAST_SECONDS
+            GameTopBar(
+                score = state.score,
+                onSurrenderClick = onSurrenderClick,
+                bonus = { state.feedback?.bonusSeconds?.let { TimeBonus(it) } },
+                marker = { SecondsIndicator(seconds, isRunningOut) },
+            )
             val hasAnimations = hasAnimations()
             TimeBar(
                 progress = {
                     val shown = if (hasAnimations) remaining.value.toFloat() else secondsOf(remaining.value) * MILLIS_PER_SECOND
                     (shown / status.barMaxMillis).coerceIn(0f, 1f)
                 },
+                isRunningOut = isRunningOut,
                 modifier = Modifier.padding(bottom = LocalAppSpacing.current.s),
             )
         }
@@ -337,12 +350,6 @@ private fun hasAnimations(): Boolean = rememberCoroutineScope().coroutineContext
 
 /** Redondea hacia arriba: solo es 0 cuando ya no queda tiempo. */
 private fun secondsOf(millis: Long): Int = ceil(millis / MILLIS_PER_SECOND).toInt()
-
-@Composable
-private fun Seconds(remainingMillis: State<Long>) {
-    val seconds by remember(remainingMillis) { derivedStateOf { secondsOf(remainingMillis.value) } }
-    Text(stringResource(R.string.game_seconds, seconds), style = MaterialTheme.typography.headlineSmall.tabularNumbers)
-}
 
 /** Se calcula en cada fotograma, a partir del instante en que se acaba. */
 @Composable
@@ -524,6 +531,14 @@ private fun TimeAttackGameScreenPreview() =
     Preview(
         status = GameStatusUi.Time(GameClock.Paused(remainingMillis = 9_000), barMaxMillis = 15_000),
         feedback = FeedbackUi(correctIndex = 1, selectedIndex = 3),
+    )
+
+@ScreenPreviews
+@Composable
+private fun LastSecondsGameScreenPreview() =
+    Preview(
+        status = GameStatusUi.Time(GameClock.Paused(remainingMillis = 4_000), barMaxMillis = 15_000),
+        feedback = FeedbackUi(correctIndex = 1, selectedIndex = 1, bonusSeconds = 3),
     )
 
 @ScreenPreviews

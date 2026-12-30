@@ -103,6 +103,13 @@
         <item quantity="other">%1$d aciertos</item>
     </plurals>
     <string name="game_seconds">%1$d s</string>
+    <string name="game_time_bonus">+%1$d s</string>
+    <!-- Lo dice TalkBack una vez, cuando queda ese tiempo. -->
+    <plurals name="game_last_seconds">
+        <item quantity="one">Último segundo</item>
+        <item quantity="many">Últimos %1$d de segundos</item>
+        <item quantity="other">Últimos %1$d segundos</item>
+    </plurals>
     <string name="game_correct">Correcto</string>
     <string name="game_incorrect">Incorrecto. La respuesta es %1$s</string>
     <string name="summary_title">Resumen de la partida</string>
