@@ -6,6 +6,7 @@ import com.translateme.alvaro.data.local.UserEntity
 import com.translateme.alvaro.data.local.inMemoryDatabase
 import com.translateme.alvaro.data.vocabulary.RoomVocabularyRepository
 import com.translateme.alvaro.domain.language.StudyLanguage
+import com.translateme.alvaro.domain.sync.FakeUploadScheduler
 import com.translateme.alvaro.domain.vocabulary.newWord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ class RoomLanguageRepositoryTest {
     val folder = TemporaryFolder()
 
     private val database = inMemoryDatabase()
+    private val uploads = FakeUploadScheduler()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private lateinit var repository: RoomLanguageRepository
 
@@ -38,7 +40,7 @@ class RoomLanguageRepositoryTest {
     fun setUp() =
         runTest {
             val preferences = PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("test.preferences_pb") }
-            repository = RoomLanguageRepository(database.studyLanguageDao(), preferences)
+            repository = RoomLanguageRepository(database.studyLanguageDao(), preferences, uploads)
             listOf("ana", "luis").forEach { database.userDao().insert(UserEntity(it, isGuest = true)) }
         }
 
@@ -61,6 +63,7 @@ class RoomLanguageRepositoryTest {
 
             assertEquals("de", repository.observeActiveLanguage("ana").first())
             assertEquals(listOf(language("de", addedAt = 5, updatedAt = 5)), saved("ana"))
+            assertEquals(listOf("ana"), uploads.scheduled)
         }
 
     @Test
@@ -103,7 +106,7 @@ class RoomLanguageRepositoryTest {
         runTest {
             repository.selectLanguage("ana", "de", Instant.ofEpochMilli(1))
             repository.selectLanguage("ana", "fr", Instant.ofEpochMilli(2))
-            val words = RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "revision" }
+            val words = RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), uploads) { "revision" }
             listOf("1", "2", "3").forEach { words.addWord("ana", word(it)) }
             words.markForDeletion("ana", "3", Instant.ofEpochMilli(3))
 
@@ -118,7 +121,7 @@ class RoomLanguageRepositoryTest {
         runTest {
             repository.selectLanguage("luis", "de", Instant.ofEpochMilli(1))
             repository.selectLanguage("ana", "de", Instant.ofEpochMilli(2))
-            RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "revision" }.addWord("ana", word("1"))
+            RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), uploads) { "revision" }.addWord("ana", word("1"))
 
             assertEquals(listOf(StudyLanguage("de", 1, isActive = true)), repository.observeStudyLanguages("ana").first())
             assertEquals(listOf(StudyLanguage("de", 0, isActive = false)), repository.observeStudyLanguages("luis").first())

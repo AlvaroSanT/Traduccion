@@ -60,6 +60,9 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
+    implementation(libs.androidx.work.runtime)
 
     implementation(libs.androidx.datastore.preferences)
 
@@ -75,9 +78,11 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.firestore)
     implementation(libs.kotlinx.coroutines.play.services)
 
     testImplementation(testFixtures(project(":domain")))
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.mockwebserver3)
     testImplementation(libs.robolectric)
 }

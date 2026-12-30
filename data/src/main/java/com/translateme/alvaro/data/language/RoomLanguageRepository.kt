@@ -8,6 +8,7 @@ import com.translateme.alvaro.data.local.StudyLanguageDao
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.domain.language.LanguageRepository
 import com.translateme.alvaro.domain.language.StudyLanguage
+import com.translateme.alvaro.domain.sync.UploadScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -27,6 +28,7 @@ internal class RoomLanguageRepository
     constructor(
         private val studyLanguageDao: StudyLanguageDao,
         private val preferences: DataStore<Preferences>,
+        private val uploads: UploadScheduler,
     ) : LanguageRepository {
         @OptIn(ExperimentalCoroutinesApi::class)
         override fun observeActiveLanguage(userId: String): Flow<String?> =

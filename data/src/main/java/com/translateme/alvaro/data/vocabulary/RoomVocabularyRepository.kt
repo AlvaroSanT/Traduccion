@@ -10,6 +10,7 @@ import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsState
+import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ internal class RoomVocabularyRepository
         private val database: AppDatabase,
         private val wordDao: WordDao,
         private val reviewLogDao: ReviewLogDao,
+        private val uploads: UploadScheduler,
         private val idGenerator: IdGenerator,
     ) : VocabularyRepository {
         override fun observeWords(

@@ -127,10 +127,13 @@ dependencies {
     // Sin esta, Credential Manager no funciona por debajo de Android 14.
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    // Hilt crea los trabajos de `:data`, y WorkManager se configura al arrancar la app.
+    implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.googleid)
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.kotlinx.serialization.core)
@@ -142,6 +145,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(testFixtures(project(":domain")))
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

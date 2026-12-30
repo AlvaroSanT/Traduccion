@@ -4,6 +4,7 @@ import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.catchUnexpected
 import com.translateme.alvaro.domain.common.reportUnexpected
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ class ObserveAppState
         private val accounts: AccountRepository,
         private val languages: LanguageRepository,
         private val vocabulary: VocabularyRepository,
+        private val uploads: UploadScheduler,
         private val clock: Clock,
         private val errorReporter: ErrorReporter,
     ) {
