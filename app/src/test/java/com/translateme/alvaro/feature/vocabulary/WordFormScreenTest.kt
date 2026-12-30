@@ -137,7 +137,7 @@ class WordFormScreenTest {
     }
 
     @Test
-    fun `la zona de sugerencias se abre con una animacion`() {
+    fun `la zona de sugerencias se abre con una animacion de 250 ms`() {
         show()
         compose.waitForIdle()
         val closed = typeTop()
@@ -145,12 +145,14 @@ class WordFormScreenTest {
 
         state = WordFormUiState(suggestions = SuggestionsUi.Loading)
         val tops =
-            List(60) {
+            List(30) {
                 compose.mainClock.advanceTimeByFrame()
                 typeTop()
             }
 
-        assertTrue("$closed $tops", tops.any { closed < it && it < tops.last() })
+        // Fotogramas de 16 ms. Se deja margen para los que tarda en empezar.
+        val frames = tops.count { closed < it && it < tops.last() }
+        assertTrue("$closed $tops", frames in 11..16)
     }
 
     @Test

@@ -2,6 +2,12 @@ package com.translateme.alvaro.feature.vocabulary
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +78,8 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.first
+
+private const val SUGGESTIONS_ANIMATION_MILLIS = 250
 
 @Composable
 fun WordFormRoute(
@@ -288,6 +296,8 @@ private fun Fields(
     }
 }
 
+private fun <T> suggestionsAnimation() = tween<T>(SUGGESTIONS_ANIMATION_MILLIS, easing = EaseOut)
+
 /** Se despliega y se repliega con una animación, y su alto se adapta a lo que haya. */
 @Composable
 private fun ColumnScope.SuggestionsZone(
@@ -297,8 +307,12 @@ private fun ColumnScope.SuggestionsZone(
     // Mientras se repliega sigue lo último que había.
     var lastShown by remember { mutableStateOf(suggestions) }
     if (suggestions != SuggestionsUi.Idle) lastShown = suggestions
-    AnimatedVisibility(visible = suggestions != SuggestionsUi.Idle) {
-        Box(Modifier.fillMaxWidth().animateContentSize().padding(top = LocalAppSpacing.current.m)) {
+    AnimatedVisibility(
+        visible = suggestions != SuggestionsUi.Idle,
+        enter = expandVertically(suggestionsAnimation()) + fadeIn(suggestionsAnimation()),
+        exit = shrinkVertically(suggestionsAnimation()) + fadeOut(suggestionsAnimation()),
+    ) {
+        Box(Modifier.fillMaxWidth().animateContentSize(suggestionsAnimation()).padding(top = LocalAppSpacing.current.m)) {
             when (val shown = lastShown) {
                 SuggestionsUi.Idle -> {}
 

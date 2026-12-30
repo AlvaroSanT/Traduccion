@@ -554,6 +554,28 @@ class WordFormProcessDeathTest {
     }
 
     @Test
+    fun `si al volver no se puede traducir, se conserva la candidata que se habia elegido`() {
+        val first = Robolectric.buildActivity(AddWordActivity::class.java).setup()
+        settle()
+        first
+            .get()
+            .vocabulary.translator.answer = { HOUSE }
+        val original = first.get().form
+        original.termField.setTextAndPlaceCursorAtEnd("Haus")
+        settle()
+        original.onEvent(WordFormEvent.CandidateSelected(1))
+        settle()
+        val second = killAndRestore(first)
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals("hogar", restored.translationField.text.toString())
+        assertEquals(WordFormUiState(partOfSpeech = PartOfSpeech.NOUN, canSave = true), restored.uiState.value)
+        second.pause().stop().destroy()
+        settle()
+    }
+
+    @Test
     fun `al editar siguen ahi los cambios, no se vuelve a cargar la palabra`() {
         val intent = Intent().putExtra(EDIT, true)
         val first = Robolectric.buildActivity(AddWordActivity::class.java, intent).setup()

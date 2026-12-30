@@ -338,7 +338,7 @@ class WordFormViewModel
                 // Los avisos llegan con US-65. Sin término pedido, "Hecho" lo reintenta.
                 is TranslationResult.Failure -> {
                     showSuggestions(null, SuggestionsUi.Idle)
-                    clearAutomaticTranslation()
+                    if (!keepsChoice) clearAutomaticTranslation()
                 }
             }
         }
