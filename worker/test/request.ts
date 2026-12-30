@@ -11,6 +11,7 @@ export const testEnv: Env = {
   ...config,
   FIREBASE_PROJECT_ID: PROJECT_ID,
   AZURE_KEY: "clave-de-prueba",
+  DEEPL_KEY: "clave-de-deepl",
 };
 
 export const URL = "https://worker.test/v1/translate";
@@ -25,6 +26,7 @@ export async function emptyDatabase() {
   await testEnv.DB.batch([
     testEnv.DB.prepare("DELETE FROM usage"),
     testEnv.DB.prepare("DELETE FROM translations"),
+    testEnv.DB.prepare("DELETE FROM provider_blocks"),
   ]);
 }
 
