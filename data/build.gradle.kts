@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.androidx.room)
@@ -14,6 +15,12 @@ android {
 
     defaultConfig {
         minSdk = 26
+        // No es secreta: sin un token de Firebase, el Worker responde 401.
+        buildConfigField("String", "WORKER_URL", "\"https://translateme.psxv89.workers.dev/\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -60,11 +67,17 @@ dependencies {
     implementation(libs.androidx.sqlite.bundled)
     ksp(libs.androidx.room.compiler)
 
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.crashlytics)
     implementation(libs.kotlinx.coroutines.play.services)
 
     testImplementation(testFixtures(project(":domain")))
+    testImplementation(libs.mockwebserver3)
     testImplementation(libs.robolectric)
 }

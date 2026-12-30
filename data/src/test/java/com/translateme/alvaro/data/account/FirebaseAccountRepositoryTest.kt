@@ -115,6 +115,9 @@ internal class FakeAuthClient : AuthClient {
     val receivedTokens = mutableListOf<String>()
     var error: Exception? = null
 
+    /** El token que se da sin renovar y, después, el renovado. */
+    var token: suspend (forceRefresh: Boolean) -> String = { forceRefresh -> if (forceRefresh) "renovado" else "actual" }
+
     override fun observeUser(): Flow<AuthUser?> = currentUser
 
     override suspend fun signInWithGoogle(idToken: String): AuthUser {
@@ -127,4 +130,6 @@ internal class FakeAuthClient : AuthClient {
         error?.let { throw it }
         return AuthUser("invitado", isAnonymous = true).also { currentUser.value = it }
     }
+
+    override suspend fun idToken(forceRefresh: Boolean): String = token(forceRefresh)
 }
