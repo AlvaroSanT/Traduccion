@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.createSavedStateHandle
@@ -100,6 +101,7 @@ class PracticeTest {
                 words.addReviews(userId, reviews, srsAfter)
             }
         }
+    private val translations = arrayOf("uno", "dos", "tres", "cuatro")
     private val spanish = Locale.forLanguageTag("es")
     private val clock = Clock.systemUTC()
 
@@ -121,9 +123,8 @@ class PracticeTest {
     }
 
     @Test
-    fun `S8 al responder la ultima palabra se guardan los repasos y se vuelve a Practica`() {
-        val translations = listOf("uno", "dos", "tres", "cuatro")
-        openPractice(*translations.toTypedArray(), sameTerm = false)
+    fun `S8 al responder la ultima palabra se guardan los repasos y se ve el resumen`() {
+        openPractice(*translations, sameTerm = false)
         compose.onNodeWithText("Supervivencia").performClick()
 
         // Las nuevas salen de la más antigua a la más reciente.
@@ -133,8 +134,43 @@ class PracticeTest {
             passFeedback()
         }
 
-        compose.onNodeWithText("Práctica").assertIsSelected()
+        compose.onNodeWithText("4 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("¡Has repasado todo tu vocabulario!").assertIsDisplayed()
+        compose.onNodeWithText("Vocabulario").assertDoesNotExist()
         assertEquals(listOf(Rating.GOOD, Rating.GOOD, Rating.GOOD, Rating.GOOD), words.savedReviews.map { it.rating })
+    }
+
+    @Test
+    fun `Volver cierra el resumen y va a Practica`() {
+        playWholeGame()
+
+        compose.onNodeWithText("Volver").performClick()
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
+    }
+
+    @Test
+    fun `atras en el resumen va a Practica, no a la partida`() {
+        playWholeGame()
+
+        Espresso.pressBack()
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
+    }
+
+    @Test
+    fun `Jugar otra vez empieza otra partida del mismo modo, y al dejarla se vuelve a Practica`() {
+        playWholeGame()
+
+        compose.onNodeWithText("Jugar otra vez").performClick()
+
+        compose.onNodeWithText("¿Qué significa?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("3 de 3 vidas").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0 aciertos").assertIsDisplayed()
+
+        Espresso.pressBack()
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
     }
 
     @Test
@@ -149,18 +185,21 @@ class PracticeTest {
     }
 
     @Test
-    fun `si falla el guardado vuelve a Practica con un aviso`() {
-        openPractice("uno", "dos", "tres", "cuatro", sameTerm = false)
-        compose.onNodeWithText("Supervivencia").performClick()
+    fun `si falla el guardado, el resumen lo dice y Reintentar lo guarda`() {
         saveError = IllegalStateException("disco lleno")
+        playWholeGame()
+        compose.onNodeWithText("4 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("No se ha podido guardar tu progreso").assertIsDisplayed()
 
-        listOf("uno", "dos", "tres", "cuatro").forEach { translation ->
-            compose.onNodeWithText(translation).performClick()
-            passFeedback()
-        }
+        // Si vuelve a fallar, el aviso sigue.
+        compose.onNodeWithText("Reintentar").performClick()
+        compose.onNodeWithText("No se ha podido guardar tu progreso").assertIsDisplayed()
 
-        compose.onNodeWithText("Práctica").assertIsSelected()
-        compose.onNodeWithText("Algo ha fallado. Inténtalo de nuevo.").assertIsDisplayed()
+        saveError = null
+        compose.onNodeWithText("Reintentar").performClick()
+
+        compose.onNodeWithText("No se ha podido guardar tu progreso").assertDoesNotExist()
+        assertEquals(4, words.savedReviews.size)
     }
 
     @Test
@@ -172,6 +211,15 @@ class PracticeTest {
 
         compose.onNode(hasText("Nueva palabra") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNodeWithText("Vocabulario").assertIsSelected()
+    }
+
+    private fun playWholeGame() {
+        openPractice(*translations, sameTerm = false)
+        compose.onNodeWithText("Supervivencia").performClick()
+        translations.forEach { translation ->
+            compose.onNodeWithText(translation).performClick()
+            passFeedback()
+        }
     }
 
     /** Deja pasar los 800 ms del resultado. */
@@ -190,7 +238,8 @@ class PracticeTest {
                 words.addWord("guest", newWord("$index", "de", term, translation, null, spanish, Instant.EPOCH.plusSeconds(index.toLong())))
             }
         }
-        val practice = PracticeViewModel(ObservePracticeStatus(accounts, languages, words, clock, reporter), GameConfig())
+        val observeStatus = ObservePracticeStatus(accounts, languages, words, clock, reporter)
+        val practice = PracticeViewModel(observeStatus, GameConfig())
         val list = vocabularyViewModel(accounts, languages, words, reporter)
         val deleteWord = DeleteWord(accounts, words, clock, reporter)
         val addWord = AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, clock, reporter)
@@ -233,6 +282,7 @@ class PracticeTest {
                                         mode,
                                         startGame,
                                         finishGame,
+                                        observeStatus,
                                         GameEngine(GameConfig()),
                                         GameConfig(),
                                         clock,
