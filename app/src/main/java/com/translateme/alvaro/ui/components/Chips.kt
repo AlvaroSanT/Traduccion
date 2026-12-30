@@ -27,6 +27,8 @@ import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppColors
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 /** Estado SRS de una palabra, solo de lectura. */
 @Composable
@@ -89,6 +91,47 @@ fun PartOfSpeechChip(
     )
 }
 
+/** Traducciones para elegir una. */
+@Composable
+fun CandidateList(
+    translations: ImmutableList<String>,
+    selectedIndex: Int?,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s),
+        verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.xs),
+    ) {
+        translations.forEachIndexed { index, translation ->
+            val selected = index == selectedIndex
+            FilterChip(
+                selected = selected,
+                onClick = { onSelect(index) },
+                label = { Text(text = translation, style = MaterialTheme.typography.labelLarge) },
+                modifier = Modifier.heightIn(min = 44.dp),
+                leadingIcon = checkIcon.takeIf { selected },
+                shape = MaterialTheme.shapes.medium,
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        containerColor = colors.primaryContainer,
+                        labelColor = colors.onPrimaryContainer,
+                        selectedContainerColor = colors.primary,
+                        selectedLabelColor = colors.onPrimary,
+                        selectedLeadingIconColor = colors.onPrimary,
+                    ),
+                border = null,
+            )
+        }
+    }
+}
+
+private val checkIcon: @Composable () -> Unit = {
+    Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+}
+
 @Composable
 private fun SelectableChip(
     text: String,
@@ -99,15 +142,12 @@ private fun SelectableChip(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val check: @Composable () -> Unit = {
-        Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
-    }
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(text = text, style = MaterialTheme.typography.labelMedium) },
         modifier = modifier.heightIn(min = minHeight),
-        leadingIcon = check.takeIf { selected && hasCheck },
+        leadingIcon = checkIcon.takeIf { selected && hasCheck },
         shape = MaterialTheme.shapes.small,
         colors =
             FilterChipDefaults.filterChipColors(
@@ -190,6 +230,22 @@ private fun PartOfSpeechChipPreview() {
             ) {
                 PartOfSpeech.entries.forEach { PartOfSpeechChip(it, selected = it == PartOfSpeech.NOUN, onClick = {}) }
             }
+        }
+    }
+}
+
+/** La primera, elegida. */
+@ComponentPreviews
+@Composable
+private fun CandidateListPreview() {
+    AppTheme {
+        Surface {
+            CandidateList(
+                translations = persistentListOf("rodeo", "desvío", "camino más largo de lo normal"),
+                selectedIndex = 0,
+                onSelect = {},
+                modifier = Modifier.padding(LocalAppSpacing.current.l),
+            )
         }
     }
 }

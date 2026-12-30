@@ -64,7 +64,7 @@ class RemoteTranslatorTest {
     fun `envia el termino, los idiomas y el token`() {
         respond(200, """{"provider":"azure","candidates":[{"translation":"casa","partOfSpeech":"NOUN","confidence":0.81}]}""")
 
-        assertEquals(success(TranslationCandidate("casa", PartOfSpeech.NOUN)), translate())
+        assertEquals(success(TranslationCandidate("Casa", PartOfSpeech.NOUN)), translate())
 
         val request = server.takeRequest()
         assertEquals("POST /v1/translate", "${request.method} ${request.url.encodedPath}")
@@ -77,7 +77,7 @@ class RemoteTranslatorTest {
         respond(401)
         respond(200, """{"provider":"azure","candidates":[{"translation":"casa"}]}""")
 
-        assertEquals(success(TranslationCandidate("casa", null)), translate())
+        assertEquals(success(TranslationCandidate("Casa", null)), translate())
         assertEquals(listOf("Bearer actual", "Bearer renovado"), sentTokens())
     }
 
@@ -93,7 +93,31 @@ class RemoteTranslatorTest {
     fun `C1 un proveedor, un tipo y un campo desconocidos no impiden traducir`() {
         respond(200, """{"provider":"nuevo","extra":{"a":1},"candidates":[{"translation":"casa","partOfSpeech":"PRONOUN","b":[]}]}""")
 
-        assertEquals(success(TranslationCandidate("casa", PartOfSpeech.OTHER)), translate())
+        assertEquals(success(TranslationCandidate("Casa", PartOfSpeech.OTHER)), translate())
+    }
+
+    @Test
+    fun `todas las traducciones llegan con mayuscula inicial y el resto no cambia`() {
+        respond(200, candidates("casa", "hogar dulce hogar", "ADN", "¡hola!", "élan", "3d", "家"))
+
+        assertEquals(listOf("Casa", "Hogar dulce hogar", "ADN", "¡Hola!", "Élan", "3d", "家"), translations(translate()))
+    }
+
+    @Test
+    fun `la mayuscula es la del idioma de la traduccion`() {
+        respond(200, candidates("ilk"))
+
+        assertEquals(listOf("İlk"), translations(translate(to = "tr")))
+    }
+
+    @Test
+    fun `dos candidatas que solo cambian en la mayuscula inicial son una, la primera`() {
+        respond(
+            200,
+            """{"candidates":[{"translation":"polaco","partOfSpeech":"ADJECTIVE"},{"translation":"Polaco","partOfSpeech":"NOUN"}]}""",
+        )
+
+        assertEquals(success(TranslationCandidate("Polaco", PartOfSpeech.ADJECTIVE)), translate())
     }
 
     @Test
@@ -176,7 +200,12 @@ class RemoteTranslatorTest {
 
     private fun translator() = RemoteTranslator(translationApi(server.url("/"), client), auth, TranslationConfig())
 
-    private fun translate(): TranslationResult = runBlocking { translator().translate("Haus", "de", "es") }
+    private fun translate(to: String = "es"): TranslationResult = runBlocking { translator().translate("Haus", "de", to) }
+
+    private fun translations(result: TranslationResult) = (result as Success).candidates.map { it.translation }
+
+    private fun candidates(vararg translations: String) =
+        translations.joinToString(",", """{"candidates":[""", "]}") { """{"translation":"$it"}""" }
 
     private fun respond(
         code: Int,

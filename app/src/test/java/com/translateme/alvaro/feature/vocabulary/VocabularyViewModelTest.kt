@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.lifecycle.SavedStateHandle
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
@@ -12,6 +13,7 @@ import com.translateme.alvaro.domain.language.ObserveModelStatus
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
@@ -21,9 +23,11 @@ import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.UndoDeletions
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
+import com.translateme.alvaro.domain.vocabulary.WordSort
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.ui.components.LanguageUi
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -203,6 +207,154 @@ class VocabularyViewModelTest {
         }
 
     @Test
+    fun `al elegir un orden cambian el orden y la lista`() =
+        runTest {
+            vocabulary.addWord("guest", word("1", term = "doch", second = 2))
+            vocabulary.addWord("guest", word("2", term = "Umweg", second = 3))
+            vocabulary.addWord("guest", word("3", term = "aber", second = 1))
+            val viewModel = collected(viewModel())
+            assertEquals(WordSort.RECENT, viewModel.uiState.value.sort)
+            assertEquals(listOf("2", "1", "3"), ids(viewModel))
+
+            send(viewModel, VocabularyEvent.SortSelected(WordSort.ALPHABETICAL))
+
+            assertEquals(WordSort.ALPHABETICAL, viewModel.uiState.value.sort)
+            assertEquals(listOf("3", "1", "2"), ids(viewModel))
+        }
+
+    @Test
+    fun `los estados marcados se suman, y al desmarcarlos todos se ven todas`() =
+        runTest {
+            givenOneWordPerLevel()
+            val viewModel = collected(viewModel())
+
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+            assertEquals(listOf("NEW"), ids(viewModel))
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.LEARNING))
+            assertEquals(listOf("LEARNING", "NEW"), ids(viewModel))
+            assertEquals(persistentSetOf(MasteryLevel.NEW, MasteryLevel.LEARNING), viewModel.uiState.value.levelFilter)
+
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.LEARNING))
+            assertEquals(persistentSetOf<MasteryLevel>(), viewModel.uiState.value.levelFilter)
+            assertEquals(4, ids(viewModel).size)
+        }
+
+    @Test
+    fun `sin coincidencias no esta vacio, y Quitar filtros las devuelve sin cambiar el orden`() =
+        runTest {
+            vocabulary.addWord("guest", word("1"))
+            val viewModel = collected(viewModel())
+            send(viewModel, VocabularyEvent.SortSelected(WordSort.MOST_FAILED))
+
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.MASTERED))
+            assertEquals(VocabularyContent.NoResults, viewModel.uiState.value.content)
+
+            send(viewModel, VocabularyEvent.ClearFiltersClicked)
+            assertEquals(listOf("1"), ids(viewModel))
+            assertEquals(persistentSetOf<MasteryLevel>(), viewModel.uiState.value.levelFilter)
+            assertEquals(WordSort.MOST_FAILED, viewModel.uiState.value.sort)
+        }
+
+    @Test
+    fun `con un filtro, un idioma sin palabras sigue estando vacio`() =
+        runTest {
+            val viewModel = collected(viewModel())
+
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+
+            assertEquals(persistentSetOf(MasteryLevel.NEW), viewModel.uiState.value.levelFilter)
+            assertEquals(VocabularyContent.Empty, viewModel.uiState.value.content)
+        }
+
+    @Test
+    fun `el orden y el filtro sobreviven a la muerte del proceso, pero no a un arranque nuevo`() =
+        runTest {
+            givenOneWordPerLevel()
+            val savedState = SavedStateHandle()
+            val viewModel = collected(viewModel(savedState = savedState))
+            send(viewModel, VocabularyEvent.SortSelected(WordSort.NEXT_REVIEW))
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.REVIEW))
+
+            val restored = collected(viewModel(savedState = savedState.recreated())).uiState.value
+            assertEquals(WordSort.NEXT_REVIEW, restored.sort)
+            assertEquals(persistentSetOf(MasteryLevel.REVIEW), restored.levelFilter)
+            assertEquals(1, (restored.content as VocabularyContent.Words).items.size)
+
+            val restarted = collected(viewModel()).uiState.value
+            assertEquals(WordSort.RECENT, restarted.sort)
+            assertEquals(persistentSetOf<MasteryLevel>(), restarted.levelFilter)
+            assertEquals(4, (restarted.content as VocabularyContent.Words).items.size)
+        }
+
+    @Test
+    fun `al cambiar de idioma se mantienen el orden y el filtro`() =
+        runTest {
+            vocabulary.addWord("guest", word("de"))
+            listOf("mot" to "fr1", "aimer" to "fr2").forEach { (term, id) ->
+                vocabulary.addWord("guest", word(id, term = term, languageCode = "fr"))
+            }
+            val viewModel = collected(viewModel())
+            send(viewModel, VocabularyEvent.SortSelected(WordSort.ALPHABETICAL))
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+
+            languages.selectLanguage("guest", "fr", Instant.EPOCH)
+            runCurrent()
+
+            val state = viewModel.uiState.value
+            assertEquals("fr", state.language?.code)
+            assertEquals(WordSort.ALPHABETICAL to setOf(MasteryLevel.NEW), state.sort to state.levelFilter.toSet())
+            assertEquals(listOf("fr2", "fr1"), ids(viewModel))
+        }
+
+    @Test
+    fun `si falla al filtrar avisa y conserva el filtro y las palabras que se veian`() =
+        runTest {
+            vocabulary.addWord("guest", word("1"))
+            var isFailing = false
+            val repository =
+                object : VocabularyRepository by vocabulary {
+                    override fun observeWords(
+                        userId: String,
+                        languageCode: String,
+                    ): Flow<List<Word>> =
+                        if (isFailing) flow { throw IllegalStateException() } else vocabulary.observeWords(userId, languageCode)
+                }
+            val viewModel = collected(viewModel(repository))
+
+            isFailing = true
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.MASTERED))
+            assertEquals(VocabularyError.UNEXPECTED, viewModel.uiState.value.errorMessage)
+            assertEquals(listOf("1"), ids(viewModel))
+            assertEquals(persistentSetOf<MasteryLevel>(), viewModel.uiState.value.levelFilter)
+
+            isFailing = false
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+            assertEquals(listOf("1"), ids(viewModel))
+        }
+
+    private suspend fun givenOneWordPerLevel() =
+        listOf(
+            MasteryLevel.NEW to newSrs,
+            MasteryLevel.LEARNING to newSrs.copy(fsrsState = FsrsState.LEARNING),
+            MasteryLevel.REVIEW to newSrs.copy(fsrsState = FsrsState.REVIEW, stability = 5.0),
+            MasteryLevel.MASTERED to newSrs.copy(fsrsState = FsrsState.REVIEW, stability = 30.0),
+        ).forEach { (level, srs) -> vocabulary.addWord("guest", word(level.name).copy(srs = srs)) }
+
+    private val newSrs = SrsState.new(Instant.EPOCH)
+
+    /** Lo que queda tras la muerte del proceso: solo lo que cabe en un `Bundle`. */
+    private fun SavedStateHandle.recreated() = SavedStateHandle(keys().associateWith { get<Any?>(it) })
+
+    private fun TestScope.send(
+        viewModel: VocabularyViewModel,
+        event: VocabularyEvent,
+    ) {
+        viewModel.onEvent(event)
+        runCurrent()
+    }
+
+    @Test
     fun `lleva el estado del modelo del idioma activo, y cambia solo`() =
         runTest {
             models.statuses.value =
@@ -256,8 +408,9 @@ class VocabularyViewModelTest {
         models: ModelRepository = this.models,
         srsConfig: SrsConfig = SrsConfig(),
         interfaceLanguage: String = "es",
+        savedState: SavedStateHandle = SavedStateHandle(),
     ) = VocabularyViewModel(
-        ObserveVocabulary(accounts, languages, repository, FakeErrorReporter()),
+        ObserveVocabulary(accounts, languages, repository, srsConfig, FakeErrorReporter()),
         ObserveActiveLanguage(accounts, languages, FakeErrorReporter()),
         ObserveModelStatus(models, { Locale.forLanguageTag("es") }, FakeErrorReporter()),
         ObservePendingDeletionCount(accounts, repository, FakeErrorReporter()),
@@ -267,6 +420,7 @@ class VocabularyViewModelTest {
         srsConfig,
         { Locale.forLanguageTag(interfaceLanguage) },
         CoroutineScope(UnconfinedTestDispatcher()),
+        savedState,
     )
 
     private fun ids(viewModel: VocabularyViewModel) = (viewModel.uiState.value.content as VocabularyContent.Words).items.map { it.id }
@@ -274,7 +428,10 @@ class VocabularyViewModelTest {
     private fun word(
         id: String,
         partOfSpeech: PartOfSpeech? = null,
-    ) = newWord(id, "de", "Umweg", "rodeo", partOfSpeech, Locale.forLanguageTag("es"), Instant.EPOCH)
+        term: String = "Umweg",
+        languageCode: String = "de",
+        second: Long = 0,
+    ) = newWord(id, languageCode, term, "rodeo", partOfSpeech, Locale.forLanguageTag("es"), Instant.EPOCH.plusSeconds(second))
 
     private fun TestScope.collected(viewModel: VocabularyViewModel): VocabularyViewModel {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

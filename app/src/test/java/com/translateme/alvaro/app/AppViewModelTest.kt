@@ -10,6 +10,7 @@ import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.DownloadMissingModels
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.language.FakeModelRepository
+import com.translateme.alvaro.domain.sync.FakeUploadScheduler
 import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.newWord
@@ -131,7 +132,7 @@ class AppViewModelTest {
 
     private fun viewModel(accountRepository: AccountRepository = repository) =
         AppViewModel(
-            ObserveAppState(accountRepository, languages, vocabulary, Clock.systemUTC(), reporter),
+            ObserveAppState(accountRepository, languages, vocabulary, FakeUploadScheduler(), Clock.systemUTC(), reporter),
             ConfirmDeletions(accountRepository, vocabulary, Clock.systemUTC(), reporter),
             DownloadMissingModels(accountRepository, languages, models, { Locale.forLanguageTag(device) }, reporter),
             CoroutineScope(UnconfinedTestDispatcher()),

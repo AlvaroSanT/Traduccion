@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -40,6 +42,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
@@ -56,6 +59,7 @@ import com.translateme.alvaro.domain.vocabulary.ObservePendingDeletionCount
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.UndoDeletions
+import com.translateme.alvaro.domain.vocabulary.WordSort
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.home.HomeScreen
 import com.translateme.alvaro.feature.home.HomeUiState
@@ -64,6 +68,7 @@ import com.translateme.alvaro.feature.profile.ProfileUiState
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -451,7 +456,7 @@ class VocabularyScreenTest {
         val vocabulary = FakeVocabularyRepository()
         val viewModel =
             VocabularyViewModel(
-                ObserveVocabulary(accounts, languages, vocabulary, FakeErrorReporter()),
+                ObserveVocabulary(accounts, languages, vocabulary, SrsConfig(), FakeErrorReporter()),
                 ObserveActiveLanguage(accounts, languages, FakeErrorReporter()),
                 ObserveModelStatus(FakeModelRepository(), { Locale.forLanguageTag("es") }, FakeErrorReporter()),
                 ObservePendingDeletionCount(accounts, vocabulary, FakeErrorReporter()),
@@ -461,6 +466,7 @@ class VocabularyScreenTest {
                 SrsConfig(),
                 { Locale.forLanguageTag("es") },
                 CoroutineScope(Dispatchers.Unconfined),
+                SavedStateHandle(),
             )
         var isEmpty = false
         compose.setContent {
@@ -487,6 +493,119 @@ class VocabularyScreenTest {
         compose.onNodeWithText("Umweg, rodeo, Nueva").assertIsDisplayed()
         assertEquals(false, isEmpty)
     }
+
+    @Test
+    fun `el menu de orden enseña los cuatro con el activo marcado, y al elegir avisa y se cierra`() {
+        state = state.copy(sort = WordSort.ALPHABETICAL)
+        show()
+        val names = listOf("Recientes", "Alfabético", "Próximo repaso", "Más falladas")
+
+        names.zip(WordSort.entries).forEach { (name, _) ->
+            compose.onNodeWithContentDescription("Ordenar").assertTouchHeightIsEqualTo(48.dp).performClick()
+            names.forEach {
+                val item = compose.onNodeWithText(it).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+                if (it == "Alfabético") item.assertIsSelected() else item.assertIsNotSelected()
+            }
+
+            compose.onNodeWithText(name).performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Recientes").assertDoesNotExist()
+        }
+
+        assertEquals(WordSort.entries.map { VocabularyEvent.SortSelected(it) }, events)
+    }
+
+    @Test
+    fun `los chips dicen cuales estan marcados y avisan al tocarlos`() {
+        state = state.copy(levelFilter = persistentSetOf(MasteryLevel.NEW, MasteryLevel.LEARNING))
+        show()
+
+        listOf("Nueva", "Aprendiendo").forEach { chip(it).assertIsSelected() }
+        listOf("En repaso", "Dominada").forEach { chip(it).assertIsNotSelected() }
+        listOf("Nueva", "Aprendiendo", "En repaso", "Dominada").forEach {
+            chip(it).performScrollTo().assertTouchHeightIsEqualTo(48.dp).performClick()
+        }
+
+        assertEquals(MasteryLevel.entries.map { VocabularyEvent.LevelToggled(it) }, events)
+    }
+
+    @Test
+    fun `sin coincidencias se puede quitar el filtro, y siguen el orden, los chips y Añadir`() {
+        state = state.copy(content = VocabularyContent.NoResults, levelFilter = persistentSetOf(MasteryLevel.MASTERED))
+        show()
+
+        listOf("Ninguna palabra coincide", "Alemán", "Añadir").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithContentDescription("Ordenar").assertIsDisplayed()
+        chip("Dominada").assertIsSelected()
+        compose.onNodeWithText("palabras", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithText("Quitar filtros").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf<VocabularyEvent>(VocabularyEvent.ClearFiltersClicked), events)
+    }
+
+    @Test
+    fun `sin palabras no hay orden ni filtros, y mientras carga tampoco`() {
+        listOf(VocabularyUiState(german, VocabularyContent.Empty), VocabularyUiState()).forEachIndexed { index, it ->
+            state = it
+            if (index == 0) show()
+            compose.mainClock.autoAdvance = false
+            compose.mainClock.advanceTimeBy(100)
+
+            compose.onNodeWithContentDescription("Ordenar").assertDoesNotExist()
+            compose.onNodeWithText("Nueva").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `al bajar siguen a la vista el orden y los chips`() {
+        show()
+
+        compose.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+
+        compose.onNodeWithContentDescription("Ordenar").assertIsDisplayed()
+        chip("Nueva").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = SHORT)
+    fun `en SHORT los chips se ocultan al bajar y vuelven al subir`() {
+        show()
+        chip("Nueva").assertIsDisplayed()
+
+        compose.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp() }
+        chip("Nueva").assertIsNotDisplayed()
+
+        compose.onNode(hasScrollToNodeAction()).performTouchInput { swipeDown(startY = centerY, endY = centerY + 200) }
+        chip("Nueva").assertIsDisplayed()
+    }
+
+    @Test
+    fun `al cambiar el orden o el filtro la lista se ve desde la primera palabra`() {
+        show()
+        listOf<VocabularyUiState.() -> VocabularyUiState>(
+            { copy(sort = WordSort.MOST_FAILED) },
+            { copy(levelFilter = persistentSetOf(MasteryLevel.LEARNING)) },
+        ).forEach { change ->
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("palabra40", substring = true))
+
+            state = state.change()
+
+            compose.onNodeWithText("50 palabras").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun `con la fuente al 200 y un idioma largo, Ordenar cabe entero`() {
+        state = state.copy(language = LanguageUi("pt", "Portugués (Brasil)"))
+        show()
+
+        val sort = compose.onNodeWithContentDescription("Ordenar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText("Portugués (Brasil)").getUnclippedBoundsInRoot().right <= sort.left)
+        assertTrue(sort.right <= 411.dp)
+    }
+
+    private fun chip(name: String) = compose.onNodeWithText(name)
 
     private fun assertSameHeightAsHome(language: String) {
         state = VocabularyUiState(LanguageUi("xx", language), VocabularyContent.Empty)

@@ -30,6 +30,13 @@
 
     <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
     <string name="vocabulary_add">Add</string>
+    <string name="vocabulary_sort">Sort</string>
+    <string name="word_sort_recent">Recent</string>
+    <string name="word_sort_alphabetical">Alphabetical</string>
+    <string name="word_sort_next_review">Next review</string>
+    <string name="word_sort_most_failed">Most missed</string>
+    <string name="vocabulary_no_results">No words match</string>
+    <string name="vocabulary_clear_filters">Clear filters</string>
     <plurals name="vocabulary_deleted">
         <item quantity="one">Word deleted</item>
         <item quantity="other">%1$d words deleted</item>
@@ -39,6 +46,13 @@
     <string name="word_form_edit">Edit word</string>
     <string name="word_form_term">Term</string>
     <string name="word_form_translation">Translation</string>
+    <string name="word_form_translating">Translating…</string>
+    <string name="word_form_no_translation">We couldn’t find a translation</string>
+    <!-- TalkBack lo lee al llegar las traducciones. -->
+    <plurals name="word_form_translations">
+        <item quantity="one">%1$d translation</item>
+        <item quantity="other">%1$d translations</item>
+    </plurals>
     <string name="word_form_part_of_speech">Type (optional)</string>
     <plurals name="word_form_too_long">
         <item quantity="one">Maximum %1$d character</item>

@@ -9,7 +9,8 @@ import androidx.room3.Update
 import com.translateme.alvaro.domain.srs.Rating
 import kotlinx.coroutines.flow.Flow
 
-// Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas, salvo las que tratan los borrados pendientes.
+// Toda consulta filtra por usuario, o por palabras que ya se han filtrado. Las de palabras, además, ocultan las borradas,
+// salvo las que tratan los borrados pendientes y las de sincronizar.
 
 @Dao
 internal interface UserDao {
@@ -22,6 +23,10 @@ internal interface UserDao {
 
     @Query("SELECT * FROM users WHERE id = :userId")
     fun observe(userId: String): Flow<UserEntity?>
+
+    /** `null` si no existe. */
+    @Query("SELECT isGuest FROM users WHERE id = :userId")
+    suspend fun isGuest(userId: String): Boolean?
 
     /** Borra en cascada sus idiomas, palabras, repasos y estado de sincronización. */
     @Query("DELETE FROM users WHERE id = :userId")
@@ -50,8 +55,31 @@ internal interface StudyLanguageDao {
         languageCode: String,
     ): Flow<StudyLanguageEntity?>
 
+    @Update
+    suspend fun update(language: StudyLanguageEntity)
+
+    @Query("SELECT * FROM study_languages WHERE userId = :userId AND languageCode = :languageCode")
+    suspend fun get(
+        userId: String,
+        languageCode: String,
+    ): StudyLanguageEntity?
+
     @Query("SELECT * FROM study_languages WHERE userId = :userId")
     fun observeAll(userId: String): Flow<List<StudyLanguageEntity>>
+
+    @Query("SELECT * FROM study_languages WHERE userId = :userId AND isDirty = 1")
+    suspend fun getDirty(userId: String): List<StudyLanguageEntity>
+
+    /** Se ha subido con [sentUpdatedAt]. Si ha cambiado entretanto, sigue marcado. */
+    @Query(
+        "UPDATE study_languages SET isDirty = 0 " +
+            "WHERE userId = :userId AND languageCode = :languageCode AND updatedAt = :sentUpdatedAt",
+    )
+    suspend fun confirmUpload(
+        userId: String,
+        languageCode: String,
+        sentUpdatedAt: Long,
+    )
 
     /** Sus idiomas, también los que no tienen palabras. No cuenta las borradas ni las pendientes de borrar. */
     @Query(
@@ -90,6 +118,13 @@ internal interface WordDao {
             "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
     )
     suspend fun get(
+        userId: String,
+        id: String,
+    ): WordEntity?
+
+    /** Como está guardada, también borrada o pendiente de borrar. Solo para sincronizar. */
+    @Query("SELECT * FROM words WHERE userId = :userId AND id = :id")
+    suspend fun getStored(
         userId: String,
         id: String,
     ): WordEntity?
@@ -148,6 +183,33 @@ internal interface WordDao {
         userId: String,
         languageCode: String,
     )
+
+    /** Las palabras con cambios sin subir. Las que tienen el borrado pendiente esperan a que se decida. */
+    @Query("SELECT id FROM words WHERE userId = :userId AND pendingRevision IS NOT NULL AND pendingDeletionAt IS NULL")
+    suspend fun getPendingUploadIds(userId: String): List<String>
+
+    /** De las palabras [ids], las que siguen teniendo cambios sin subir. */
+    @Query(
+        "SELECT * FROM words WHERE userId = :userId AND id IN (:ids) " +
+            "AND pendingRevision IS NOT NULL AND pendingDeletionAt IS NULL",
+    )
+    suspend fun getPendingUploads(
+        userId: String,
+        ids: List<String>,
+    ): List<WordEntity>
+
+    /** Firestore ya tiene [sentRevision]. Si la palabra ha cambiado entretanto, sigue marcada para subir. */
+    @Query(
+        "UPDATE words SET remoteRevision = :sentRevision, " +
+            "isContentDirty = CASE WHEN pendingRevision = :sentRevision THEN 0 ELSE isContentDirty END, " +
+            "pendingRevision = CASE WHEN pendingRevision = :sentRevision THEN NULL ELSE pendingRevision END " +
+            "WHERE userId = :userId AND id = :id",
+    )
+    suspend fun confirmUpload(
+        userId: String,
+        id: String,
+        sentRevision: String,
+    )
 }
 
 internal data class WordWithLastRating(
@@ -177,6 +239,20 @@ internal interface ReviewLogDao {
         wordId: String,
     ): List<ReviewLogEntity>
 
+    /** Los repasos de una palabra, esté como esté, en el orden en que se aplican al SRS. Solo para sincronizar. */
+    @Query("SELECT * FROM review_logs WHERE wordId = :wordId ORDER BY reviewedAt, id")
+    suspend fun getStored(wordId: String): List<ReviewLogEntity>
+
+    @Query("DELETE FROM review_logs WHERE wordId = :wordId")
+    suspend fun deleteOfWord(wordId: String)
+
+    /** Los repasos sin subir de estas palabras, en el orden en que se aplican al SRS. */
+    @Query("SELECT * FROM review_logs WHERE isSynced = 0 AND wordId IN (:wordIds) ORDER BY reviewedAt, id")
+    suspend fun getUnsynced(wordIds: List<String>): List<ReviewLogEntity>
+
+    @Query("UPDATE review_logs SET isSynced = 1 WHERE id IN (:ids)")
+    suspend fun markSynced(ids: List<String>)
+
     /** Elimina los repasos de las palabras pendientes de borrar. */
     @Query(
         "DELETE FROM review_logs WHERE wordId IN " +
@@ -199,6 +275,22 @@ internal interface ReviewLogDao {
 internal interface SyncStateDao {
     @Insert
     suspend fun insert(syncState: SyncStateEntity)
+
+    /** Si ya existe, no la toca. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(syncState: SyncStateEntity)
+
+    @Query("UPDATE sync_state SET wordsCursor = :cursor WHERE userId = :userId")
+    suspend fun setWordsCursor(
+        userId: String,
+        cursor: Long,
+    )
+
+    @Query("UPDATE sync_state SET languagesCursor = :cursor WHERE userId = :userId")
+    suspend fun setLanguagesCursor(
+        userId: String,
+        cursor: Long,
+    )
 
     @Query("SELECT * FROM sync_state WHERE userId = :userId")
     suspend fun get(userId: String): SyncStateEntity?

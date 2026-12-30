@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
 import com.translateme.alvaro.IdleMainLooperRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
+import com.translateme.alvaro.domain.common.FakeConnectivity
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.game.GameEngine
@@ -33,6 +34,8 @@ import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.srs.SrsState
+import com.translateme.alvaro.domain.translation.FakeTranslator
+import com.translateme.alvaro.domain.translation.TranslateWord
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
@@ -302,6 +305,8 @@ class PracticeTest {
         val addWord = AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, clock, reporter)
         val updateWord = UpdateWord(accounts, words, { spanish }, clock, reporter)
         val getWord = GetWord(accounts, words, reporter)
+        val translateWord =
+            TranslateWord(accounts, languages, FakeTranslator(), FakeTranslator(), FakeConnectivity(), { spanish }, reporter)
         val startGame =
             StartGame(
                 accounts,
@@ -330,7 +335,17 @@ class PracticeTest {
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { list },
                             wordFormViewModel = { wordId ->
-                                viewModel { WordFormViewModel(wordId, addWord, updateWord, getWord, deleteWord, createSavedStateHandle()) }
+                                viewModel {
+                                    WordFormViewModel(
+                                        wordId,
+                                        addWord,
+                                        updateWord,
+                                        getWord,
+                                        deleteWord,
+                                        translateWord,
+                                        createSavedStateHandle(),
+                                    )
+                                }
                             },
                             practiceViewModel = { practice },
                             gameViewModel = { mode ->
@@ -340,11 +355,13 @@ class PracticeTest {
                                         startGame,
                                         finishGame,
                                         observeStatus,
+                                        getWord,
                                         GameEngine(GameConfig()),
                                         GameConfig(),
                                         clock,
                                         SystemClock::elapsedRealtime,
                                         CoroutineScope(Dispatchers.Unconfined),
+                                        createSavedStateHandle(),
                                     )
                                 }
                             },
