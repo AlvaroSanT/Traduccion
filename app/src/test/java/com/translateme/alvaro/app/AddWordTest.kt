@@ -206,7 +206,20 @@ class AddWordTest {
         field("Término").performTextInput("Umweg")
 
         compose.onNodeWithContentDescription("Cerrar").performClick()
+        compose.onNodeWithText("Descartar").performClick()
 
+        compose.onNodeWithText("Nueva palabra").assertDoesNotExist()
+        compose.onNodeWithText("Aún no tienes palabras en Alemán").assertIsDisplayed()
+    }
+
+    @Test
+    fun `la X sin nada escrito cierra sin preguntar`() {
+        show()
+        compose.onNodeWithText("Añadir").performClick()
+
+        compose.onNodeWithContentDescription("Cerrar").performClick()
+
+        compose.onNodeWithText("Descartar").assertDoesNotExist()
         compose.onNodeWithText("Nueva palabra").assertDoesNotExist()
         compose.onNodeWithText("Aún no tienes palabras en Alemán").assertIsDisplayed()
     }

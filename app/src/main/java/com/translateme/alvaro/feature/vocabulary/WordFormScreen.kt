@@ -58,6 +58,7 @@ import com.translateme.alvaro.ui.components.PrimaryButton
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.navigation.OnCloseRequest
+import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
 import kotlinx.coroutines.flow.first
@@ -65,15 +66,21 @@ import kotlinx.coroutines.flow.first
 @Composable
 fun WordFormRoute(
     viewModel: WordFormViewModel,
+    requests: WordFormRequests,
     onClose: () -> Unit,
-    onOpenWord: (String) -> Unit,
+    onOpenWord: (String?) -> Unit,
+    onLeave: (TopLevelKey) -> Unit,
+    onChangeLanguage: () -> Unit,
     onWordDeleted: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnOpenWord by rememberUpdatedState(onOpenWord)
+    val currentOnLeave by rememberUpdatedState(onLeave)
+    val currentOnChangeLanguage by rememberUpdatedState(onChangeLanguage)
     val currentOnWordDeleted by rememberUpdatedState(onWordDeleted)
     OnCloseRequest { viewModel.onEvent(WordFormEvent.CloseRequested) }
+    requests.Handle(remember(viewModel) { { viewModel.onEvent(it) } })
     LaunchedEffect(viewModel, state.result) {
         when (val result = state.result) {
             WordFormResult.Close -> {
@@ -89,6 +96,16 @@ fun WordFormRoute(
 
             is WordFormResult.OpenWord -> {
                 currentOnOpenWord(result.id)
+                viewModel.onEvent(WordFormEvent.ResultConsumed)
+            }
+
+            is WordFormResult.Leave -> {
+                currentOnLeave(result.destination)
+                viewModel.onEvent(WordFormEvent.ResultConsumed)
+            }
+
+            WordFormResult.ChangeLanguage -> {
+                currentOnChangeLanguage()
                 viewModel.onEvent(WordFormEvent.ResultConsumed)
             }
 
@@ -151,6 +168,10 @@ fun WordFormContent(
             DuplicateDialog(dialog, onEvent)
         }
 
+        WordFormDialog.DiscardChanges -> {
+            DiscardDialog(state.isEditing, onEvent)
+        }
+
         null -> {}
     }
 }
@@ -166,6 +187,20 @@ private fun DuplicateDialog(
         listOf(
             DialogAction(stringResource(R.string.word_form_duplicate_edit)) { onEvent(WordFormEvent.OpenDuplicateClicked) },
             DialogAction(stringResource(R.string.cancel)) { onEvent(WordFormEvent.DialogDismissed) },
+        ),
+    onDismissRequest = { onEvent(WordFormEvent.DialogDismissed) },
+)
+
+@Composable
+private fun DiscardDialog(
+    isEditing: Boolean,
+    onEvent: (WordFormEvent) -> Unit,
+) = ConfirmDialog(
+    title = stringResource(if (isEditing) R.string.word_form_discard_changes else R.string.word_form_discard_word),
+    actions =
+        listOf(
+            DialogAction(stringResource(R.string.word_form_keep_editing)) { onEvent(WordFormEvent.DialogDismissed) },
+            DialogAction(stringResource(R.string.word_form_discard), isDestructive = true) { onEvent(WordFormEvent.DiscardConfirmed) },
         ),
     onDismissRequest = { onEvent(WordFormEvent.DialogDismissed) },
 )
@@ -205,10 +240,10 @@ private fun Fields(
     translationField: TextFieldState,
 ) {
     val termFocus = remember { FocusRequester() }
-    // Solo al abrirlo con una palabra nueva: al girar, el foco podría estar ya en otro campo.
-    var hasTakenFocus by rememberSaveable { mutableStateOf(state.isEditing) }
+    // Solo al abrirlo con una palabra nueva o al vaciarlo: al girar, el foco podría estar ya en otro campo.
+    var hasTakenFocus by rememberSaveable(state.clearedCount) { mutableStateOf(state.isEditing) }
     val window = LocalWindowInfo.current
-    LaunchedEffect(window) {
+    LaunchedEffect(window, state.clearedCount) {
         if (hasTakenFocus) return@LaunchedEffect
         // El sheet es otra ventana: si el campo toma el foco antes que ella, el teclado puede no abrirse.
         snapshotFlow { window.isWindowFocused }.first { it }

@@ -17,6 +17,8 @@ import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
+import com.translateme.alvaro.ui.navigation.HomeKey
+import com.translateme.alvaro.ui.navigation.TopLevelKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -197,9 +199,22 @@ class WordFormViewModelTest {
             val viewModel = collected(filled())
 
             viewModel.onEvent(WordFormEvent.CloseRequested)
+            viewModel.onEvent(WordFormEvent.DiscardConfirmed)
             runCurrent()
 
             assertEquals(WordFormResult.Close, viewModel.uiState.value.result)
+            assertEquals(0, addings)
+        }
+
+    @Test
+    fun `cerrar sin nada escrito no pregunta`() =
+        runTest {
+            val viewModel = collected(viewModel())
+
+            viewModel.onEvent(WordFormEvent.CloseRequested)
+            runCurrent()
+
+            assertEquals(WordFormUiState(result = WordFormResult.Close), viewModel.uiState.value)
             assertEquals(0, addings)
         }
 
@@ -380,6 +395,136 @@ class WordFormViewModelTest {
             assertEquals(expected, viewModel.uiState.value)
             assertEquals(listOf("rodeo"), saved().map { it.translation })
         }
+
+    @Test
+    fun `con texto en una palabra nueva pregunta antes de salir, y solo sale al descartar`() =
+        runTest {
+            exits(HomeKey, wordId = "1").forEach { (request, result) ->
+                val viewModel = collected(viewModel())
+                write(viewModel.translationField, "rodeo")
+
+                viewModel.onEvent(request)
+                runCurrent()
+                assertEquals(WordFormUiState(dialog = WordFormDialog.DiscardChanges), viewModel.uiState.value)
+
+                viewModel.onEvent(WordFormEvent.DialogDismissed)
+                viewModel.onEvent(WordFormEvent.DiscardConfirmed)
+                runCurrent()
+                assertEquals("Seguir editando olvida lo que se había pedido", WordFormUiState(), viewModel.uiState.value)
+                assertEquals("rodeo", viewModel.translationField.text.toString())
+
+                viewModel.onEvent(request)
+                viewModel.onEvent(WordFormEvent.DiscardConfirmed)
+                runCurrent()
+                assertEquals(WordFormUiState(result = result), viewModel.uiState.value)
+            }
+            assertEquals(0, addings)
+        }
+
+    @Test
+    fun `sin cambios sale sin preguntar`() =
+        runTest {
+            givenWord(id = "1", term = "Umweg", translation = "rodeo", partOfSpeech = PartOfSpeech.NOUN)
+            listOf(null, "1").forEach { wordId ->
+                exits(HomeKey, wordId = "2").forEach { (request, result) ->
+                    val viewModel = collected(viewModel(wordId))
+                    // Los espacios no se guardan, así que no son un cambio.
+                    write(viewModel.termField, viewModel.termField.text.toString() + " ")
+
+                    viewModel.onEvent(request)
+                    runCurrent()
+
+                    assertNull(viewModel.uiState.value.dialog)
+                    assertEquals(result, viewModel.uiState.value.result)
+                }
+            }
+        }
+
+    @Test
+    fun `al editar, cambiar un campo o el tipo hace que pregunte, y volver a dejarlo igual no`() =
+        runTest {
+            val viewModel = collected(editing())
+            val toggle = WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN)
+
+            fun assertAsks(change: String) {
+                viewModel.onEvent(WordFormEvent.CloseRequested)
+                runCurrent()
+                assertEquals(change, WordFormDialog.DiscardChanges, viewModel.uiState.value.dialog)
+                viewModel.onEvent(WordFormEvent.DialogDismissed)
+            }
+
+            write(viewModel.termField, "")
+            assertAsks("término")
+            write(viewModel.termField, "Umweg")
+
+            write(viewModel.translationField, "desvío")
+            assertAsks("traducción")
+            write(viewModel.translationField, "rodeo")
+
+            viewModel.onEvent(toggle)
+            assertAsks("tipo")
+            viewModel.onEvent(toggle)
+
+            viewModel.onEvent(WordFormEvent.CloseRequested)
+            runCurrent()
+            assertEquals(WordFormResult.Close, viewModel.uiState.value.result)
+        }
+
+    @Test
+    fun `pedir la misma palabra que ya esta abierta no hace nada`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "desvío")
+            val before = viewModel.uiState.value
+
+            viewModel.onEvent(WordFormEvent.OpenOtherRequested("1"))
+            runCurrent()
+
+            assertEquals(before, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `descartar una palabra nueva para añadir otra vacia el mismo formulario`() =
+        runTest {
+            val viewModel = collected(filled())
+            viewModel.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN))
+
+            viewModel.onEvent(WordFormEvent.OpenOtherRequested(null))
+            runCurrent()
+            assertEquals(WordFormDialog.DiscardChanges, viewModel.uiState.value.dialog)
+            viewModel.onEvent(WordFormEvent.DiscardConfirmed)
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            assertEquals(WordFormUiState(clearedCount = 1), viewModel.uiState.value)
+            assertEquals("", viewModel.termField.text.toString())
+            assertEquals("", viewModel.translationField.text.toString())
+        }
+
+    @Test
+    fun `tras descartar ya no se puede guardar`() =
+        runTest {
+            val viewModel = collected(filled())
+
+            viewModel.onEvent(WordFormEvent.CloseRequested)
+            viewModel.onEvent(WordFormEvent.DiscardConfirmed)
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+
+            assertEquals(WordFormUiState(result = WordFormResult.Close), viewModel.uiState.value)
+            assertEquals(0, addings)
+        }
+
+    /** Todo lo que se puede pedir con el formulario abierto y en qué acaba. */
+    private fun exits(
+        destination: TopLevelKey,
+        wordId: String,
+    ) = listOf(
+        WordFormEvent.CloseRequested to WordFormResult.Close,
+        WordFormEvent.OpenOtherRequested(wordId) to WordFormResult.OpenWord(wordId),
+        WordFormEvent.LeaveRequested(destination) to WordFormResult.Leave(destination),
+        WordFormEvent.ChangeLanguageRequested to WordFormResult.ChangeLanguage,
+    )
 
     private suspend fun editing(): WordFormViewModel {
         givenWord(id = "1", term = "Umweg", translation = "rodeo", partOfSpeech = PartOfSpeech.NOUN)

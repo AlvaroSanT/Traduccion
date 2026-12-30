@@ -1,6 +1,7 @@
 package com.translateme.alvaro.feature.vocabulary
 
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
@@ -19,6 +20,7 @@ import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.UpdateWordResult
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.WordRules
+import com.translateme.alvaro.ui.navigation.TopLevelKey
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -42,6 +44,8 @@ data class WordFormUiState(
     /** Texto de error encima de "Guardar". */
     val saveFailed: Boolean = false,
     val dialog: WordFormDialog? = null,
+    /** Las veces que se ha vaciado para empezar otra palabra: el foco vuelve al término. */
+    val clearedCount: Int = 0,
     /** La `Route` lo cumple y lo confirma con [WordFormEvent.ResultConsumed]. */
     val result: WordFormResult? = null,
 )
@@ -49,6 +53,8 @@ data class WordFormUiState(
 enum class FieldError { TOO_LONG }
 
 sealed interface WordFormDialog {
+    data object DiscardChanges : WordFormDialog
+
     /** La palabra que ya estaba, tal como se guardó. */
     data class Duplicate(
         val existingId: String,
@@ -63,9 +69,16 @@ sealed interface WordFormResult {
     /** Al guardar ya no estaba: se cierra y se avisa fuera, porque el sheet taparía el aviso. */
     data object WordDeleted : WordFormResult
 
+    /** Sin [id] es una palabra nueva. */
     data class OpenWord(
-        val id: String,
+        val id: String?,
     ) : WordFormResult
+
+    data class Leave(
+        val destination: TopLevelKey,
+    ) : WordFormResult
+
+    data object ChangeLanguage : WordFormResult
 }
 
 sealed interface WordFormEvent {
@@ -80,6 +93,21 @@ sealed interface WordFormEvent {
 
     /** La X, atrás o deslizar el sheet. */
     data object CloseRequested : WordFormEvent
+
+    /** Tocar otra palabra o "Añadir" con dos paneles. Sin [wordId] es una palabra nueva. */
+    data class OpenOtherRequested(
+        val wordId: String?,
+    ) : WordFormEvent
+
+    /** Tocar otro destino con dos paneles. */
+    data class LeaveRequested(
+        val destination: TopLevelKey,
+    ) : WordFormEvent
+
+    /** Tocar el botón de idioma con dos paneles. */
+    data object ChangeLanguageRequested : WordFormEvent
+
+    data object DiscardConfirmed : WordFormEvent
 
     data object OpenDuplicateClicked : WordFormEvent
 
@@ -106,13 +134,14 @@ class WordFormViewModel
         private val partOfSpeech = savedState.getStateFlow<PartOfSpeech?>(PART_OF_SPEECH, null)
         private val isLoaded = savedState.getStateFlow(IS_LOADED, wordId == null)
         private val saving = MutableStateFlow(Saving())
+        private val clearedCount = MutableStateFlow(0)
 
         val uiState: StateFlow<WordFormUiState> =
-            combine(snapshotFlow { texts() }, partOfSpeech, isLoaded, saving, ::uiStateOf)
+            combine(snapshotFlow { texts() }, partOfSpeech, isLoaded, saving, clearedCount, ::uiStateOf)
                 .stateIn(
                     viewModelScope,
                     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                    uiStateOf(texts(), partOfSpeech.value, isLoaded.value, saving.value),
+                    uiStateOf(texts(), partOfSpeech.value, isLoaded.value, saving.value, clearedCount.value),
                 )
 
         init {
@@ -140,8 +169,23 @@ class WordFormViewModel
                 }
 
                 WordFormEvent.CloseRequested -> {
-                    // Si se está guardando, ya se cerrará al terminar.
-                    saving.update { if (it.isActive) it else it.copy(result = WordFormResult.Close) }
+                    requestExit(WordFormResult.Close)
+                }
+
+                is WordFormEvent.OpenOtherRequested -> {
+                    requestOther(event.wordId)
+                }
+
+                is WordFormEvent.LeaveRequested -> {
+                    requestExit(WordFormResult.Leave(event.destination))
+                }
+
+                WordFormEvent.ChangeLanguageRequested -> {
+                    requestExit(WordFormResult.ChangeLanguage)
+                }
+
+                WordFormEvent.DiscardConfirmed -> {
+                    saving.value.afterDiscard?.let(::discard)
                 }
 
                 WordFormEvent.OpenDuplicateClicked -> {
@@ -152,7 +196,7 @@ class WordFormViewModel
                 }
 
                 WordFormEvent.DialogDismissed -> {
-                    saving.update { it.copy(duplicate = null) }
+                    saving.update { it.copy(duplicate = null, afterDiscard = null) }
                 }
 
                 WordFormEvent.ResultConsumed -> {
@@ -174,6 +218,30 @@ class WordFormViewModel
                     savedState[ORIGINAL_PART_OF_SPEECH] = word.partOfSpeech
                     savedState[IS_LOADED] = true
                 }
+            }
+        }
+
+        /** Con cambios, pregunta antes. Si se está guardando o borrando, ya se cerrará al terminar. */
+        private fun requestExit(result: WordFormResult) {
+            if (saving.value.isActive) return
+            saving.update { if (hasChanges()) it.copy(afterDiscard = result) else closing(result) }
+        }
+
+        /** Tocar la que ya está abierta no la cambia, salvo "Añadir" con una nueva a medias. */
+        private fun requestOther(id: String?) {
+            if (id != wordId || (id == null && hasChanges())) requestExit(WordFormResult.OpenWord(id))
+        }
+
+        private fun discard(result: WordFormResult) {
+            if (wordId == null && result == WordFormResult.OpenWord(null)) {
+                // La clave sería la misma, así que se reutiliza este formulario.
+                termField.clearText()
+                translationField.clearText()
+                savedState[PART_OF_SPEECH] = null
+                saving.value = Saving()
+                clearedCount.update { it + 1 }
+            } else {
+                saving.value = closing(result)
             }
         }
 
@@ -210,6 +278,7 @@ class WordFormViewModel
             partOfSpeech: PartOfSpeech?,
             isLoaded: Boolean,
             saving: Saving,
+            clearedCount: Int,
         ): WordFormUiState {
             val termProblem = WordRules.validate(texts.term)
             val translationProblem = WordRules.validate(texts.translation)
@@ -221,18 +290,26 @@ class WordFormViewModel
                 translationError = translationProblem.toFieldError(),
                 canSave = isLoaded && isValid && hasChanges(texts, partOfSpeech) && !saving.isActive,
                 saveFailed = saving.hasFailed,
-                dialog = saving.duplicate,
+                dialog = saving.duplicate ?: WordFormDialog.DiscardChanges.takeIf { saving.afterDiscard != null },
+                clearedCount = clearedCount,
                 result = saving.result,
             )
         }
 
-        /** Los espacios de los extremos no cuentan: no se guardan. Una palabra nueva no tiene original y siempre los tiene. */
+        /** Mientras se lee la palabra no hay nada que perder. */
+        private fun hasChanges() = isLoaded.value && hasChanges(texts(), partOfSpeech.value)
+
+        /** Los espacios de los extremos no cuentan: no se guardan. En una palabra nueva solo cuenta el texto. */
         private fun hasChanges(
             texts: Texts,
             partOfSpeech: PartOfSpeech?,
-        ) = texts.term.trim() != savedState.get<String>(ORIGINAL_TERM) ||
-            texts.translation.trim() != savedState.get<String>(ORIGINAL_TRANSLATION) ||
-            partOfSpeech != savedState.get<PartOfSpeech>(ORIGINAL_PART_OF_SPEECH)
+        ) = if (wordId == null) {
+            texts.term.isNotBlank() || texts.translation.isNotBlank()
+        } else {
+            texts.term.trim() != savedState.get<String>(ORIGINAL_TERM) ||
+                texts.translation.trim() != savedState.get<String>(ORIGINAL_TRANSLATION) ||
+                partOfSpeech != savedState.get<PartOfSpeech>(ORIGINAL_PART_OF_SPEECH)
+        }
 
         private data class Texts(
             val term: String,
@@ -243,6 +320,8 @@ class WordFormViewModel
             val isActive: Boolean = false,
             val hasFailed: Boolean = false,
             val duplicate: WordFormDialog.Duplicate? = null,
+            /** Lo que se había pedido, a la espera de que se confirme que se descartan los cambios. */
+            val afterDiscard: WordFormResult? = null,
             val result: WordFormResult? = null,
         )
 
