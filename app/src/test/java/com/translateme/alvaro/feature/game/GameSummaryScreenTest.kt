@@ -1,18 +1,27 @@
 package com.translateme.alvaro.feature.game
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -20,10 +29,12 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import com.translateme.alvaro.IdleMainLooperRule
 import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.game.SummaryWordItem
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
+import com.translateme.alvaro.ui.theme.LightAppColors
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,14 +43,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val COMPLETED = "¡Has repasado todo tu vocabulario!"
 private const val SAVE_FAILED = "No se ha podido guardar tu progreso"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GameSummaryScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val idleMainLooper = IdleMainLooperRule()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
 
     private val events = mutableListOf<GameEvent>()
@@ -162,6 +178,36 @@ class GameSummaryScreenTest {
 
         listOf("Supervivencia", "5 fallos", COMPLETED, "Falladas", "Acierto 5").forEach(::scrollTo)
         listOf("Jugar otra vez", "Volver", "Reintentar").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w891dp-h411dp-land-hdpi")
+    fun `en dos columnas la barra de estado va sobre azul y el aviso no se mete bajo la de navegacion`() = assertRespectsInsets()
+
+    @Test
+    fun `en una columna la barra de estado va sobre azul y el aviso no se mete bajo la de navegacion`() = assertRespectsInsets()
+
+    private fun assertRespectsInsets() {
+        val insets = PaddingValues(start = 30.dp, top = 24.dp, end = 48.dp)
+        compose.setContent {
+            AppTheme {
+                ProvideAppLayout {
+                    GameSummaryContent(finished(correct = 30).summary, true, {}, {}, insets) {
+                        Box(Modifier.fillMaxWidth().height(40.dp).testTag("aviso"))
+                    }
+                }
+            }
+        }
+        // También con la cabecera fuera de la vista.
+        scrollTo("Acierto 30")
+
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        val snackbar = compose.onNodeWithTag("aviso").getUnclippedBoundsInRoot()
+        assertTrue("$snackbar", snackbar.left >= 30.dp && snackbar.right <= root.right - 48.dp)
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        listOf(2, pixels.width / 2, pixels.width - 3).forEach { x ->
+            assertEquals("x = $x", LightAppColors.gameSurface, pixels[x, 2])
+        }
     }
 
     private fun assertTwoColumns() {

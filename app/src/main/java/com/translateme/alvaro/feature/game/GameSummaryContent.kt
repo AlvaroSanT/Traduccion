@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -70,11 +73,21 @@ fun GameSummaryContent(
     snackbarHost: @Composable () -> Unit,
 ) {
     val name = stringResource(R.string.summary_title)
+    val direction = LocalLayoutDirection.current
+    val start = padding.calculateStartPadding(direction)
+    val end = padding.calculateEndPadding(direction)
     val buttons = @Composable { modifier: Modifier -> Buttons(canPlayAgain, onPlayAgainClick, onBackClick, modifier) }
-    Box(Modifier.fillMaxSize().semantics { paneTitle = name }) {
+    Column(Modifier.fillMaxSize().semantics { paneTitle = name }) {
+        // Los iconos claros de la barra de estado necesitan este fondo en todo el ancho, también con la cabecera fuera de la vista.
+        Spacer(Modifier.fillMaxWidth().height(padding.calculateTopPadding()).background(LocalAppColors.current.gameSurface))
         when (LocalAppLayout.current) {
-            AppLayout.COMPACT, AppLayout.MEDIUM -> OneColumn(summary, padding, buttons, snackbarHost)
-            AppLayout.SHORT, AppLayout.EXPANDED -> TwoColumns(summary, padding, buttons, snackbarHost)
+            AppLayout.COMPACT, AppLayout.MEDIUM -> {
+                OneColumn(summary, padding, buttons) { Box(Modifier.padding(start = start, end = end)) { snackbarHost() } }
+            }
+
+            AppLayout.SHORT, AppLayout.EXPANDED -> {
+                TwoColumns(summary, padding, buttons) { Box(Modifier.padding(end = end)) { snackbarHost() } }
+            }
         }
     }
 }
@@ -88,8 +101,6 @@ private fun OneColumn(
 ) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     val corner = CornerSize(0.dp)
     val sides = padding.sides()
-    // La cabecera se va con el scroll, pero los iconos claros de la barra de estado siguen necesitando este fondo.
-    Spacer(Modifier.fillMaxWidth().height(padding.calculateTopPadding()).background(LocalAppColors.current.gameSurface))
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(bottom = LocalAppSpacing.current.l),
@@ -112,7 +123,6 @@ private fun TwoColumns(
     buttons: @Composable (Modifier) -> Unit,
     snackbarHost: @Composable () -> Unit,
 ) = Row(Modifier.fillMaxSize()) {
-    val top = padding.calculateTopPadding()
     val bottom = padding.calculateBottomPadding()
     val rowModifier = Modifier.padding(padding.sides(touchesStart = false)).then(SecondaryContentWidth)
     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -122,7 +132,7 @@ private fun TwoColumns(
                 Header(
                     summary = summary,
                     shape = RectangleShape,
-                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(top = top),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                     sides = start,
                 )
             }
@@ -132,7 +142,7 @@ private fun TwoColumns(
     Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = bottom), horizontalAlignment = Alignment.CenterHorizontally) {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(top = top, bottom = LocalAppSpacing.current.l),
+            contentPadding = PaddingValues(bottom = LocalAppSpacing.current.l),
             verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
