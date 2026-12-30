@@ -26,7 +26,9 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.game.GameMode
+import com.translateme.alvaro.domain.game.SummaryWordItem
 import com.translateme.alvaro.ui.components.AnswerOptionButton
 import com.translateme.alvaro.ui.components.AnswerOptionState
 import com.translateme.alvaro.ui.components.AppLayout
@@ -105,33 +109,74 @@ private val OptionMinTouchHeight = 48.dp
 fun GameRoute(
     viewModel: GameViewModel,
     onAborted: (AbortReason) -> Unit,
-    onFinished: (saveFailed: Boolean) -> Unit,
+    onBackClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state) {
-        when (val current = state) {
-            is GameUiState.Aborted -> onAborted(current.reason)
-            is GameUiState.Finished -> onFinished(current.saveFailed)
-            GameUiState.Loading, is GameUiState.Playing -> Unit
-        }
+        (state as? GameUiState.Aborted)?.let { onAborted(it.reason) }
     }
-    GameScreen(state, viewModel::onEvent, snackbarHostState)
+    GameScreen(state, viewModel::onEvent, onBackClick, snackbarHostState)
 }
 
 @Composable
 fun GameScreen(
     state: GameUiState,
     onEvent: (GameEvent) -> Unit,
+    onBackClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
-) = Scaffold(snackbarHost = { AppSnackbarHost(snackbarHostState) }) { padding ->
+) = Scaffold(
+    // El resumen lo pone en otro sitio.
+    snackbarHost = { if (state !is GameUiState.Finished) AppSnackbarHost(snackbarHostState) },
+) { padding ->
     when (state) {
         GameUiState.Loading -> LateLoading(Modifier.padding(padding))
 
         is GameUiState.Playing -> PlayingContent(state, onEvent, padding)
 
+        is GameUiState.Finished -> FinishedContent(state, onEvent, onBackClick, padding, snackbarHostState)
+
         // La `Route` ya está cerrando la partida.
-        is GameUiState.Finished, is GameUiState.Aborted -> Unit
+        is GameUiState.Aborted -> Unit
+    }
+}
+
+@Composable
+private fun FinishedContent(
+    state: GameUiState.Finished,
+    onEvent: (GameEvent) -> Unit,
+    onBackClick: () -> Unit,
+    padding: PaddingValues,
+    snackbarHostState: SnackbarHostState,
+) {
+    // Debajo de la barra de navegación están los botones, no la cabecera.
+    LightSystemBarIcons(navigationBar = false)
+    if (state.saveFailed) SaveFailedSnackbar(onRetryClick = { onEvent(GameEvent.RetrySaveClicked) }, snackbarHostState)
+    GameSummaryContent(
+        summary = state.summary,
+        canPlayAgain = state.canPlayAgain,
+        onPlayAgainClick = { onEvent(GameEvent.PlayAgainClicked) },
+        onBackClick = onBackClick,
+        padding = padding,
+        snackbarHost = { AppSnackbarHost(snackbarHostState) },
+    )
+}
+
+/** No se quita solo: mientras se vea, el progreso está sin guardar. */
+@Composable
+private fun SaveFailedSnackbar(
+    onRetryClick: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+) {
+    val message = stringResource(R.string.summary_save_failed)
+    val retry = stringResource(R.string.retry)
+    val currentOnRetryClick by rememberUpdatedState(onRetryClick)
+    LaunchedEffect(snackbarHostState, message, retry) {
+        // Si el reintento falla tan rápido que no se llega a ver, el aviso vuelve a salir.
+        while (true) {
+            val result = snackbarHostState.showSnackbar(message, actionLabel = retry, duration = SnackbarDuration.Indefinite)
+            if (result == SnackbarResult.ActionPerformed) currentOnRetryClick()
+        }
     }
 }
 
@@ -432,7 +477,7 @@ private fun verticalMargin(): Dp =
 
 /** El margen de la pantalla más los insets de los lados que toca. */
 @Composable
-private fun PaddingValues.sides(
+internal fun PaddingValues.sides(
     touchesStart: Boolean = true,
     touchesEnd: Boolean = true,
 ): PaddingValues {
@@ -463,22 +508,52 @@ private fun TimeAttackGameScreenPreview() =
         feedback = FeedbackUi(correctIndex = 1, selectedIndex = 3),
     )
 
+@ScreenPreviews
+@Composable
+private fun SummaryGameScreenPreview() =
+    Preview(GameUiState.Finished(previewSummary(isVocabularyCompleted = true), canPlayAgain = true, saveFailed = false))
+
+@ScreenPreviews
+@Composable
+private fun SaveFailedSummaryGameScreenPreview() =
+    Preview(GameUiState.Finished(previewSummary(isVocabularyCompleted = false), canPlayAgain = false, saveFailed = true))
+
+private fun previewSummary(isVocabularyCompleted: Boolean): GameSummaryUi {
+    val item = { term: String, translation: String, isCorrect: Boolean ->
+        SummaryWordItem(term, translation, "de", isCorrect, ownerId = "yo", isInMyVocabulary = true)
+    }
+    return GameSummaryUi(
+        mode = GameMode.SURVIVAL,
+        correct =
+            persistentListOf(
+                item("Brücke", "puente", true),
+                item("Ecke", "esquina", true),
+                item("Reise", "viaje", true),
+                item("übersetzen", "traducir", true),
+                item("doch", "sí", true),
+            ),
+        failed = persistentListOf(item("Umweg", "rodeo", false), item("Geschwindigkeitsgrenze", "límite de velocidad", false)),
+        isVocabularyCompleted = isVocabularyCompleted,
+    )
+}
+
 @Composable
 private fun Preview(
     status: GameStatusUi,
     feedback: FeedbackUi?,
-) = AppTheme {
-    ProvideAppLayout {
-        GameScreen(
-            state =
-                GameUiState.Playing(
-                    question = QuestionUi(number = 5, "Umweg", "de", persistentListOf("puente", "rodeo", "esquina", "viaje")),
-                    status = status,
-                    score = 4,
-                    feedback = feedback,
-                ),
-            onEvent = {},
-            snackbarHostState = remember { SnackbarHostState() },
-        )
+) = Preview(
+    GameUiState.Playing(
+        question = QuestionUi(number = 5, "Umweg", "de", persistentListOf("puente", "rodeo", "esquina", "viaje")),
+        status = status,
+        score = 4,
+        feedback = feedback,
+    ),
+)
+
+@Composable
+private fun Preview(state: GameUiState) =
+    AppTheme {
+        ProvideAppLayout {
+            GameScreen(state, onEvent = {}, onBackClick = {}, snackbarHostState = remember { SnackbarHostState() })
+        }
     }
-}

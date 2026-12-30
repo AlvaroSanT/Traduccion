@@ -197,7 +197,6 @@ internal fun mainEntry(
             }
         }
 
-        // El resumen llega con US-86: hasta entonces, al terminar se vuelve a Práctica.
         is GameKey -> {
             NavEntry(key) {
                 GameRoute(
@@ -206,10 +205,7 @@ internal fun mainEntry(
                         backStacks.closeGame()
                         userMessages.send(reason.message)
                     },
-                    onFinished = { saveFailed ->
-                        backStacks.closeGame()
-                        if (saveFailed) userMessages.send(UserMessage.UnexpectedError)
-                    },
+                    onBackClick = backStacks::closeGame,
                     snackbarHostState = snackbarHostState,
                 )
             }

@@ -36,6 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.random.Random
@@ -398,7 +399,15 @@ class GameViewModelTest {
         val accounts = FakeAccountRepository().apply { session.value = guestSession }
         val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val clock = Clock.fixed(now, ZoneOffset.UTC)
+        // Avanza con el tiempo del test: si no, las palabras no vencerían nunca y Práctica esperaría sin fin.
+        val clock =
+            object : Clock() {
+                override fun getZone(): ZoneId = ZoneOffset.UTC
+
+                override fun withZone(zone: ZoneId): Clock = this
+
+                override fun instant(): Instant = now.plusMillis(testScheduler.currentTime)
+            }
         val reporter = FakeErrorReporter()
         var lastId = 0
         val questions = QuestionFactory(Random(seed = 1)) { "repaso-${lastId++}" }

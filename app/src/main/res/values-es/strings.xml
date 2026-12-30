@@ -97,6 +97,18 @@
     <string name="game_seconds">%1$d s</string>
     <string name="game_correct">Correcto</string>
     <string name="game_incorrect">Incorrecto. La respuesta es %1$s</string>
+    <string name="summary_title">Resumen de la partida</string>
+    <plurals name="summary_failed_count">
+        <item quantity="one">%1$d fallo</item>
+        <item quantity="many">%1$d de fallos</item>
+        <item quantity="other">%1$d fallos</item>
+    </plurals>
+    <string name="summary_vocabulary_completed">¡Has repasado todo tu vocabulario!</string>
+    <string name="summary_failed">Falladas</string>
+    <string name="summary_correct">Acertadas</string>
+    <string name="summary_play_again">Jugar otra vez</string>
+    <string name="summary_back">Volver</string>
+    <string name="summary_save_failed">No se ha podido guardar tu progreso</string>
 
     <string name="profile_empty">Aquí verás tus amigos, tus últimas partidas y tus récords.</string>
     <string name="settings">Ajustes</string>

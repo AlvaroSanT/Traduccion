@@ -66,7 +66,12 @@ class GameSummaryScreenTest {
 
         val row = compose.onNode(hasText("Fallo 1") and hasText("traducción de fallo 1")).assertIsDisplayed()
         val term = row.fetchSemanticsNode().config[SemanticsProperties.Text].first()
-        assertEquals(LocaleList("de"), term.spanStyles.single().item.localeList)
+        assertEquals(
+            LocaleList("de"),
+            term.spanStyles
+                .single()
+                .item.localeList,
+        )
         compose.onNodeWithText("Añadir").assertDoesNotExist()
     }
 
