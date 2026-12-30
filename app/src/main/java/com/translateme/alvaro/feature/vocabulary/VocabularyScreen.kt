@@ -1,23 +1,34 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
@@ -26,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -33,8 +45,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -48,6 +63,7 @@ import com.translateme.alvaro.ui.components.AddButtonHeight
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.AppSnackbarHost
+import com.translateme.alvaro.ui.components.ComponentPreviews
 import com.translateme.alvaro.ui.components.EmptyState
 import com.translateme.alvaro.ui.components.FullScreen
 import com.translateme.alvaro.ui.components.FullScreenLoading
@@ -67,7 +83,14 @@ import kotlin.math.roundToInt
 /** Lo que baja el icono de Ajustes en la barra de Perfil: los dos quedan a la misma distancia de arriba. */
 private val LanguageButtonTopMargin = 20.dp
 
-/** [onEmptyChange] avisa de si el idioma no tiene palabras: con dos paneles, el estado vacío ocupa toda la ventana. */
+/** Cuánto hay que deslizar una palabra para borrarla, respecto a su ancho. */
+private const val DELETE_THRESHOLD = 0.4f
+private const val ROW_ANIMATION_MILLIS = 250
+
+/**
+ * [onEmptyChange] avisa de si el idioma no tiene palabras: con dos paneles, el estado vacío ocupa toda la ventana.
+ * [onDeleteWord], de que se borra una palabra, que puede estar abierta al lado.
+ */
 @Composable
 fun VocabularyRoute(
     viewModel: VocabularyViewModel,
@@ -75,13 +98,18 @@ fun VocabularyRoute(
     onLanguageClick: () -> Unit,
     onAddClick: () -> Unit,
     onWordClick: (String) -> Unit,
+    onDeleteWord: (String) -> Unit,
     selectedWordId: String?,
     snackbarHostState: SnackbarHostState,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isEmpty = state.content == VocabularyContent.Empty
     LaunchedEffect(isEmpty) { onEmptyChange(isEmpty) }
-    VocabularyScreen(state, viewModel::onEvent, onLanguageClick, onAddClick, onWordClick, selectedWordId, snackbarHostState)
+    val onEvent = { event: VocabularyEvent ->
+        if (event is VocabularyEvent.WordSwiped) onDeleteWord(event.id)
+        viewModel.onEvent(event)
+    }
+    VocabularyScreen(state, onEvent, onLanguageClick, onAddClick, onWordClick, selectedWordId, snackbarHostState)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +130,7 @@ fun VocabularyScreen(
             onEvent(VocabularyEvent.ErrorConsumed)
         }
     }
+    DeletionSnackbar(state.pendingDeletionCount, onEvent, snackbarHostState)
     val name = stringResource(R.string.destination_vocabulary)
     val barState = rememberTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(barState)
@@ -142,12 +171,36 @@ fun VocabularyScreen(
                     words = state.content.items,
                     languageCode = state.language?.code.orEmpty(),
                     onWordClick = onWordClick,
+                    onWordSwipe = { onEvent(VocabularyEvent.WordSwiped(it)) },
+                    hasFailed = state.errorMessage != null,
                     // Fuera de los dos paneles, el formulario tapa la lista.
                     selectedWordId = selectedWordId.takeIf { LocalAppLayout.current == AppLayout.EXPANDED },
                     padding = padding,
                 )
             }
         }
+    }
+}
+
+/** Cada vez que cambia [count] vuelve a salir, con el tiempo desde cero. Si la pantalla se va antes, no confirma nada. */
+@Composable
+private fun DeletionSnackbar(
+    count: Int,
+    onEvent: (VocabularyEvent) -> Unit,
+    snackbarHostState: SnackbarHostState,
+) {
+    val message = pluralStringResource(R.plurals.vocabulary_deleted, count, count)
+    val undo = stringResource(R.string.undo)
+    val currentOnEvent by rememberUpdatedState(onEvent)
+    LaunchedEffect(count, snackbarHostState) {
+        if (count == 0) return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
+        currentOnEvent(
+            when (result) {
+                SnackbarResult.ActionPerformed -> VocabularyEvent.UndoDeletionClicked
+                SnackbarResult.Dismissed -> VocabularyEvent.DeletionSnackbarDismissed
+            },
+        )
     }
 }
 
@@ -188,6 +241,8 @@ private fun WordList(
     words: ImmutableList<WordItemUi>,
     languageCode: String,
     onWordClick: (String) -> Unit,
+    onWordSwipe: (String) -> Unit,
+    hasFailed: Boolean,
     selectedWordId: String?,
     padding: PaddingValues,
 ) {
@@ -217,19 +272,76 @@ private fun WordList(
             )
         }
         items(words, key = { it.id }) { word ->
-            WordCard(
-                term = word.term,
-                translation = word.translation,
-                partOfSpeech = word.partOfSpeech,
-                masteryLevel = word.masteryLevel,
-                languageCode = languageCode,
-                onClick = { onWordClick(word.id) },
-                modifier = width,
-                isSelected = word.id == selectedWordId,
-            )
+            val animation = tween<Float>(ROW_ANIMATION_MILLIS)
+            SwipeToDelete(
+                onDelete = { onWordSwipe(word.id) },
+                hasFailed = hasFailed,
+                modifier = Modifier.animateItem(animation, tween(ROW_ANIMATION_MILLIS), animation).then(width),
+            ) { deleteAction ->
+                WordCard(
+                    term = word.term,
+                    translation = word.translation,
+                    partOfSpeech = word.partOfSpeech,
+                    masteryLevel = word.masteryLevel,
+                    languageCode = languageCode,
+                    onClick = { onWordClick(word.id) },
+                    modifier = deleteAction.fillMaxWidth(),
+                    isSelected = word.id == selectedWordId,
+                )
+            }
         }
     }
 }
+
+/**
+ * Se borra al deslizar hacia el principio. [content] recibe el modificador con la misma acción para TalkBack. Con
+ * [hasFailed] vuelve a su sitio.
+ */
+@Composable
+private fun SwipeToDelete(
+    onDelete: () -> Unit,
+    hasFailed: Boolean,
+    modifier: Modifier,
+    content: @Composable (deleteAction: Modifier) -> Unit,
+) {
+    // Sin guardarlo: la palabra que vuelve al deshacer seguiría deslizada, fuera de la vista.
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { it * DELETE_THRESHOLD } }
+    LaunchedEffect(hasFailed) { if (hasFailed) state.reset() }
+    val label = stringResource(R.string.delete)
+    SwipeToDismissBox(
+        state = state,
+        // En reposo no se dibuja: asomaría por las esquinas de la tarjeta.
+        backgroundContent = { if (state.dismissDirection != SwipeToDismissBoxValue.Settled) DeleteBackground() },
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        onDismiss = { onDelete() },
+    ) {
+        content(
+            Modifier.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(label) {
+                            onDelete()
+                            true
+                        },
+                    )
+            },
+        )
+    }
+}
+
+@Composable
+private fun DeleteBackground() =
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.error, MaterialTheme.shapes.medium)
+                .padding(horizontal = LocalAppSpacing.current.l),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Icon(painterResource(R.drawable.ic_delete), contentDescription = null, tint = MaterialTheme.colorScheme.onError)
+    }
 
 /** En `EXPANDED` la lista ya es un panel estrecho y lo ocupa entero. */
 @Composable
@@ -257,18 +369,45 @@ private fun VocabularyScreenPreview() = Preview(VocabularyContent.Words(previewW
 @Composable
 private fun EmptyVocabularyScreenPreview() = Preview(VocabularyContent.Empty)
 
+@ScreenPreviews
 @Composable
-private fun Preview(content: VocabularyContent) =
+private fun DeletedWordsVocabularyScreenPreview() = Preview(VocabularyContent.Words(previewWords), pendingDeletionCount = 2)
+
+/** A medio deslizar. */
+@ComponentPreviews
+@Composable
+private fun SwipedWordPreview() =
     AppTheme {
-        AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {
-            VocabularyScreen(
-                state = VocabularyUiState(LanguageUi("de", "Alemán"), content),
-                onEvent = {},
-                onLanguageClick = {},
-                onAddClick = {},
-                onWordClick = {},
-                selectedWordId = null,
-                snackbarHostState = remember { SnackbarHostState() },
-            )
+        Surface {
+            Box(Modifier.padding(LocalAppSpacing.current.l).height(IntrinsicSize.Min)) {
+                DeleteBackground()
+                WordCard(
+                    term = "Umweg",
+                    translation = "rodeo",
+                    partOfSpeech = PartOfSpeech.NOUN,
+                    masteryLevel = MasteryLevel.REVIEW,
+                    languageCode = "de",
+                    onClick = {},
+                    modifier = Modifier.offset(x = (-80).dp),
+                )
+            }
         }
     }
+
+@Composable
+private fun Preview(
+    content: VocabularyContent,
+    pendingDeletionCount: Int = 0,
+) = AppTheme {
+    AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {
+        VocabularyScreen(
+            state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
+            onEvent = {},
+            onLanguageClick = {},
+            onAddClick = {},
+            onWordClick = {},
+            selectedWordId = null,
+            snackbarHostState = remember { SnackbarHostState() },
+        )
+    }
+}

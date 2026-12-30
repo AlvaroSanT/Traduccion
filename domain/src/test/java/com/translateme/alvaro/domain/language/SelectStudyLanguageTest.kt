@@ -3,21 +3,27 @@ package com.translateme.alvaro.domain.language
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository.Selection
+import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.newWord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Locale
 
 class SelectStudyLanguageTest {
     private val now = Instant.parse("2026-01-02T10:00:00Z")
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
     private val languages = FakeLanguageRepository()
+    private val vocabulary = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
-    private val selectStudyLanguage = SelectStudyLanguage(accounts, languages, Clock.fixed(now, ZoneOffset.UTC), reporter)
+    private val selectStudyLanguage = SelectStudyLanguage(accounts, languages, vocabulary, Clock.fixed(now, ZoneOffset.UTC), reporter)
 
     @Test
     fun `el idioma elegido pasa a ser el activo del usuario de la sesion`() =
@@ -25,6 +31,19 @@ class SelectStudyLanguageTest {
             assertEquals(SelectLanguageResult.Selected, selectStudyLanguage("de"))
 
             assertEquals(listOf(Selection("guest", "de", now)), languages.selections)
+        }
+
+    @Test
+    fun `al cambiar de idioma los borrados pendientes son definitivos`() =
+        runTest {
+            vocabulary.addWord("guest", newWord("1", "de", "Umweg", "rodeo", null, Locale.forLanguageTag("es"), now))
+            vocabulary.markForDeletion("guest", "1", now)
+
+            selectStudyLanguage("fr")
+
+            assertEquals(0, vocabulary.observePendingDeletionCount("guest").first())
+            vocabulary.undoDeletions("guest")
+            assertNull(vocabulary.getWord("guest", "1"))
         }
 
     @Test

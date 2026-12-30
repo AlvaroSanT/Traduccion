@@ -7,14 +7,19 @@ import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
+import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.ObservePendingDeletionCount
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UndoDeletions
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.ui.components.LanguageUi
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -29,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
+import java.time.Clock
 import java.time.Instant
 import java.util.Locale
 
@@ -111,6 +117,84 @@ class VocabularyViewModelTest {
             assertEquals(VocabularyUiState(errorMessage = VocabularyError.UNEXPECTED), state)
         }
 
+    @Test
+    fun `S10b borrar quita la palabra y suma a las pendientes, y deshacer las devuelve todas a su sitio`() =
+        runTest {
+            listOf("1", "2", "3").forEach { vocabulary.addWord("guest", word(it)) }
+            val viewModel = collected(viewModel())
+
+            viewModel.onEvent(VocabularyEvent.WordSwiped("2"))
+            runCurrent()
+            assertEquals(listOf("1", "3"), ids(viewModel))
+            assertEquals(1, viewModel.uiState.value.pendingDeletionCount)
+
+            viewModel.onEvent(VocabularyEvent.WordSwiped("1"))
+            runCurrent()
+            assertEquals(2, viewModel.uiState.value.pendingDeletionCount)
+
+            viewModel.onEvent(VocabularyEvent.UndoDeletionClicked)
+            runCurrent()
+            assertEquals(listOf("1", "2", "3"), ids(viewModel))
+            assertEquals(0, viewModel.uiState.value.pendingDeletionCount)
+        }
+
+    @Test
+    fun `al borrar la ultima queda vacio, y al irse el aviso ya no se puede deshacer`() =
+        runTest {
+            vocabulary.addWord("guest", word("1"))
+            val viewModel = collected(viewModel())
+
+            viewModel.onEvent(VocabularyEvent.WordSwiped("1"))
+            runCurrent()
+            assertEquals(VocabularyContent.Empty, viewModel.uiState.value.content)
+            assertEquals(1, viewModel.uiState.value.pendingDeletionCount)
+
+            viewModel.onEvent(VocabularyEvent.DeletionSnackbarDismissed)
+            viewModel.onEvent(VocabularyEvent.UndoDeletionClicked)
+            runCurrent()
+            assertEquals(VocabularyContent.Empty, viewModel.uiState.value.content)
+            assertEquals(0, viewModel.uiState.value.pendingDeletionCount)
+        }
+
+    @Test
+    fun `si no se puede borrar o deshacer avisa`() =
+        runTest {
+            vocabulary.addWord("guest", word("1"))
+            val failing =
+                object : VocabularyRepository by vocabulary {
+                    override suspend fun markForDeletion(
+                        userId: String,
+                        id: String,
+                        now: Instant,
+                    ): Unit = throw IllegalStateException()
+
+                    override suspend fun undoDeletions(userId: String): Unit = throw IllegalStateException()
+                }
+            val viewModel = collected(viewModel(failing))
+
+            listOf(VocabularyEvent.WordSwiped("1"), VocabularyEvent.UndoDeletionClicked).forEach {
+                viewModel.onEvent(it)
+                runCurrent()
+                assertEquals("$it", VocabularyError.UNEXPECTED, viewModel.uiState.value.errorMessage)
+                assertEquals(listOf("1"), ids(viewModel))
+
+                viewModel.onEvent(VocabularyEvent.ErrorConsumed)
+                runCurrent()
+            }
+        }
+
+    @Test
+    fun `si falla la cuenta de borrados se siguen viendo las palabras`() =
+        runTest {
+            vocabulary.addWord("guest", word("1"))
+            val failing =
+                object : VocabularyRepository by vocabulary {
+                    override fun observePendingDeletionCount(userId: String): Flow<Int> = flow { throw IllegalStateException() }
+                }
+
+            assertEquals(listOf("1"), ids(collected(viewModel(failing))))
+        }
+
     /** Emite [emissions] veces y falla. */
     private fun failingAfter(emissions: Int) =
         object : VocabularyRepository by vocabulary {
@@ -130,8 +214,13 @@ class VocabularyViewModelTest {
         interfaceLanguage: String = "es",
     ) = VocabularyViewModel(
         ObserveVocabulary(accounts, languages, repository, FakeErrorReporter()),
+        ObservePendingDeletionCount(accounts, repository, FakeErrorReporter()),
+        DeleteWord(accounts, repository, Clock.systemUTC(), FakeErrorReporter()),
+        UndoDeletions(accounts, repository, FakeErrorReporter()),
+        ConfirmDeletions(accounts, repository, Clock.systemUTC(), FakeErrorReporter()),
         srsConfig,
         { Locale.forLanguageTag(interfaceLanguage) },
+        CoroutineScope(UnconfinedTestDispatcher()),
     )
 
     private fun ids(viewModel: VocabularyViewModel) = (viewModel.uiState.value.content as VocabularyContent.Words).items.map { it.id }

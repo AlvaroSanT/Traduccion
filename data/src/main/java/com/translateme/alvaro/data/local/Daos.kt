@@ -9,7 +9,7 @@ import androidx.room3.Update
 import com.translateme.alvaro.domain.srs.Rating
 import kotlinx.coroutines.flow.Flow
 
-// Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas.
+// Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas, salvo las que tratan los borrados pendientes.
 
 @Dao
 internal interface UserDao {
@@ -91,6 +91,32 @@ internal interface WordDao {
         languageCode: String,
         rating: Rating,
     ): List<WordWithLastRating>
+
+    @Query(
+        "UPDATE words SET pendingDeletionAt = :now WHERE userId = :userId AND id = :id " +
+            "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
+    )
+    suspend fun markForDeletion(
+        userId: String,
+        id: String,
+        now: Long,
+    )
+
+    @Query("SELECT COUNT(*) FROM words WHERE userId = :userId AND deletedAt IS NULL AND pendingDeletionAt IS NOT NULL")
+    fun observePendingDeletionCount(userId: String): Flow<Int>
+
+    @Query("SELECT * FROM words WHERE userId = :userId AND deletedAt IS NULL AND pendingDeletionAt IS NOT NULL")
+    suspend fun getPendingDeletions(userId: String): List<WordEntity>
+
+    @Query("UPDATE words SET pendingDeletionAt = NULL WHERE userId = :userId AND deletedAt IS NULL")
+    suspend fun undoDeletions(userId: String)
+
+    /** Si el usuario es un invitado, elimina sus palabras pendientes de borrar, y en cascada sus repasos. Si no, nada. */
+    @Query(
+        "DELETE FROM words WHERE userId = :userId AND deletedAt IS NULL AND pendingDeletionAt IS NOT NULL " +
+            "AND EXISTS (SELECT 1 FROM users WHERE id = :userId AND isGuest = 1)",
+    )
+    suspend fun deletePendingOfGuest(userId: String)
 }
 
 internal data class WordWithLastRating(
@@ -119,6 +145,13 @@ internal interface ReviewLogDao {
         userId: String,
         wordId: String,
     ): List<ReviewLogEntity>
+
+    /** Elimina los repasos de las palabras pendientes de borrar. */
+    @Query(
+        "DELETE FROM review_logs WHERE wordId IN " +
+            "(SELECT id FROM words WHERE userId = :userId AND deletedAt IS NULL AND pendingDeletionAt IS NOT NULL)",
+    )
+    suspend fun deleteOfPendingDeletions(userId: String)
 }
 
 @Dao

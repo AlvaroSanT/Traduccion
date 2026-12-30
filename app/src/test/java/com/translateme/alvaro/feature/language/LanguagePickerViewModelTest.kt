@@ -9,6 +9,7 @@ import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.language.GetAvailableLanguages
 import com.translateme.alvaro.domain.language.SelectStudyLanguage
+import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -120,7 +121,7 @@ class LanguagePickerViewModelTest {
         interfaceLanguage: String = "es",
     ) = LanguagePickerViewModel(
         GetAvailableLanguages { Locale.forLanguageTag(device) },
-        SelectStudyLanguage(accounts, languages, Clock.systemUTC(), FakeErrorReporter()),
+        SelectStudyLanguage(accounts, languages, FakeVocabularyRepository(), Clock.systemUTC(), FakeErrorReporter()),
         { Locale.forLanguageTag(interfaceLanguage) },
     )
 

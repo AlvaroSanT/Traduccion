@@ -5,9 +5,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -40,12 +42,16 @@ import com.translateme.alvaro.ui.navigation.VocabularyKey
 import com.translateme.alvaro.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
 
-/** Las cuatro pilas principales, con su navegación y los avisos entre pantallas. */
+/**
+ * Las cuatro pilas principales, con su navegación y los avisos entre pantallas. [onVocabularyLeft] avisa al salir de
+ * Vocabulario; abrir el formulario no es salir.
+ */
 @Composable
 fun MainNavigation(
     userMessages: UserMessages,
     backStacks: MainBackStacks = rememberMainBackStacks(),
     isVocabularyEmpty: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    onVocabularyLeft: () -> Unit = {},
     entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state ->
         mainEntry(key, state, backStacks, userMessages, onVocabularyEmptyChange = { isVocabularyEmpty.value = it })
     },
@@ -53,6 +59,10 @@ fun MainNavigation(
     // Cada pantalla pone su SnackbarHost, pero el estado es común: el aviso sale en la que se ve.
     val snackbarHostState = remember { SnackbarHostState() }
     ShowUserMessages(userMessages, snackbarHostState)
+
+    val currentOnVocabularyLeft by rememberUpdatedState(onVocabularyLeft)
+    val isInVocabulary = backStacks.isInVocabulary
+    LaunchedEffect(isInVocabulary) { if (!isInVocabulary) currentOnVocabularyLeft() }
 
     // Se decoran las cuatro pilas, también las que no se ven: así conservan el scroll y los ViewModels.
     val entries =
@@ -150,6 +160,7 @@ internal fun mainEntry(
                     onLanguageClick = {},
                     onAddClick = backStacks::openWordForm,
                     onWordClick = backStacks::openWord,
+                    onDeleteWord = backStacks::closeWord,
                     selectedWordId = (backStacks.visibleKey as? WordFormKey)?.wordId,
                     snackbarHostState = snackbarHostState,
                 )

@@ -73,6 +73,28 @@ internal class RoomVocabularyRepository
             }
         }
 
+        override suspend fun markForDeletion(
+            userId: String,
+            id: String,
+            now: Instant,
+        ) = wordDao.markForDeletion(userId, id, now.toEpochMilli())
+
+        override fun observePendingDeletionCount(userId: String): Flow<Int> = wordDao.observePendingDeletionCount(userId)
+
+        override suspend fun undoDeletions(userId: String) = wordDao.undoDeletions(userId)
+
+        override suspend fun confirmDeletions(
+            userId: String,
+            now: Instant,
+        ) = database.withWriteTransaction {
+            // Lo de un invitado nunca se sube: no hay a quién contarle que se ha borrado.
+            wordDao.deletePendingOfGuest(userId)
+            reviewLogDao.deleteOfPendingDeletions(userId)
+            for (word in wordDao.getPendingDeletions(userId)) {
+                wordDao.update(word.toTombstone(deletedAt = now.toEpochMilli(), pendingRevision = idGenerator.newId()))
+            }
+        }
+
         private companion object {
             /** Lo que devuelve Room por cada fila que ya existía. */
             const val NOT_INSERTED = -1L

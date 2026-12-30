@@ -193,6 +193,21 @@ class WordFormScreenTest {
     }
 
     @Test
+    fun `Borrar solo esta al editar, y avisa al tocarlo`() {
+        show()
+        compose.onNodeWithContentDescription("Borrar").assertDoesNotExist()
+
+        state = WordFormUiState(isEditing = true)
+        compose
+            .onNodeWithContentDescription("Borrar")
+            .assertTouchWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+            .performClick()
+
+        assertEquals(listOf<WordFormEvent>(WordFormEvent.DeleteClicked), events)
+    }
+
+    @Test
     fun `con poco alto, Guardar sigue a la vista y a lo demas se llega con scroll`() {
         height = 300.dp
         show()

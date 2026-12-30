@@ -47,7 +47,7 @@ class AppRootTest {
     @Test
     fun `al iniciar la sesion el login se sustituye por las cuatro secciones, en Vocabulario`() {
         val activity = compose.activity
-        compose.runOnUiThread { activity.setContent { AppTheme { AppRoot(state, activity.userMessages) } } }
+        compose.runOnUiThread { activity.setContent { AppTheme { AppRoot(state, activity.userMessages, onVocabularyLeft = {}) } } }
         compose.onNodeWithText("Continuar con Google").assertIsDisplayed()
 
         state = AppUiState.Ready
@@ -61,7 +61,7 @@ class AppRootTest {
     fun `sin idioma se elige uno, y al elegirlo se abre Vocabulario sin poder volver atras`() {
         val activity = compose.activity
         state = AppUiState.NeedsLanguage
-        compose.runOnUiThread { activity.setContent { AppTheme { AppRoot(state, activity.userMessages) } } }
+        compose.runOnUiThread { activity.setContent { AppTheme { AppRoot(state, activity.userMessages, onVocabularyLeft = {}) } } }
         compose.onNodeWithText("¿Qué idioma estás aprendiendo?").assertIsDisplayed()
         compose.onNodeWithText("Inicio").assertDoesNotExist()
         compose.onNodeWithContentDescription("Buscar idioma").performTextInput("aleman")
