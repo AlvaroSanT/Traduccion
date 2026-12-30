@@ -10,6 +10,7 @@ import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.game.QuestionFactory
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.practice.FinishGame
+import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.practice.StartGame
 import com.translateme.alvaro.domain.srs.FsrsScheduler
 import com.translateme.alvaro.domain.srs.QueueCandidate
@@ -35,6 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.random.Random
@@ -160,7 +162,7 @@ class GameViewModelTest {
             assertEquals(0, saves)
             answerAndPass(viewModel, isCorrect = true)
 
-            assertEquals(GameUiState.Finished(saveFailed = false), viewModel.uiState.value)
+            assertEquals(false, viewModel.finished.saveFailed)
             pass(10_000)
             assertEquals(1, saves)
             assertEquals(listOf("1", "2", "3", "4"), words.savedReviews.map { it.wordId })
@@ -175,7 +177,7 @@ class GameViewModelTest {
 
             repeat(3) { answerAndPass(viewModel, isCorrect = false) }
 
-            assertEquals(GameUiState.Finished(saveFailed = false), viewModel.uiState.value)
+            assertEquals(false, viewModel.finished.saveFailed)
             assertEquals(3, words.savedReviews.size)
         }
 
@@ -195,7 +197,7 @@ class GameViewModelTest {
             assertEquals(null, checkNotNull(viewModel.playing.feedback).selectedIndex)
             pass(FEEDBACK_MILLIS)
 
-            assertEquals(GameUiState.Finished(saveFailed = false), viewModel.uiState.value)
+            assertEquals(false, viewModel.finished.saveFailed)
             assertEquals(listOf(Rating.AGAIN, Rating.AGAIN), words.savedReviews.map { it.rating })
         }
 
@@ -223,7 +225,114 @@ class GameViewModelTest {
 
             repeat(4) { answerAndPass(viewModel, isCorrect = true) }
 
-            assertEquals(GameUiState.Finished(saveFailed = true), viewModel.uiState.value)
+            assertEquals(true, viewModel.finished.saveFailed)
+        }
+
+    @Test
+    fun `G12 el resumen lista las 7 palabras, 2 falladas y 5 acertadas, con su propietario`() =
+        runTest {
+            givenWords(7)
+            val viewModel = viewModel()
+
+            listOf(true, false, true, true, false, true, true).forEach { answerAndPass(viewModel, isCorrect = it) }
+
+            val summary = viewModel.finished.summary
+            assertEquals(GameMode.SURVIVAL, summary.mode)
+            assertEquals(listOf("término 2", "término 5"), summary.failed.map { it.term })
+            assertEquals(listOf("traducción 2", "traducción 5"), summary.failed.map { it.translation })
+            assertEquals(listOf("término 1", "término 3", "término 4", "término 6", "término 7"), summary.correct.map { it.term })
+            assertEquals(true, (summary.failed + summary.correct).all { it.ownerId == "guest" && it.isInMyVocabulary })
+            assertEquals(true, summary.isVocabularyCompleted)
+        }
+
+    @Test
+    fun `sin vidas, el resumen no dice que se ha repasado todo`() =
+        runTest {
+            givenWords(6)
+            val viewModel = viewModel()
+
+            repeat(3) { answerAndPass(viewModel, isCorrect = false) }
+
+            assertEquals(false, viewModel.finished.summary.isVocabularyCompleted)
+        }
+
+    @Test
+    fun `reintentar guarda los repasos y quita el aviso`() =
+        runTest {
+            givenWords(4)
+            var isBroken = true
+            val viewModel = viewModel(repository(onSave = { check(!isBroken) }))
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+
+            viewModel.onEvent(GameEvent.RetrySaveClicked)
+            assertEquals(true, viewModel.finished.saveFailed)
+            assertEquals(emptyList<ReviewLog>(), words.savedReviews)
+
+            isBroken = false
+            viewModel.onEvent(GameEvent.RetrySaveClicked)
+            assertEquals(false, viewModel.finished.saveFailed)
+            assertEquals(4, words.savedReviews.size)
+
+            viewModel.onEvent(GameEvent.RetrySaveClicked)
+            assertEquals(4, words.savedReviews.size)
+        }
+
+    @Test
+    fun `mientras se reintenta no hay aviso y otro toque no guarda dos veces`() =
+        runTest {
+            givenWords(4)
+            val disk = CompletableDeferred<Unit>()
+            var saves = 0
+            val saving =
+                repository(
+                    onSave = {
+                        check(++saves > 1)
+                        disk.await()
+                    },
+                )
+            val viewModel = viewModel(saving)
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+
+            repeat(2) { viewModel.onEvent(GameEvent.RetrySaveClicked) }
+
+            assertEquals(false, viewModel.finished.saveFailed)
+            disk.complete(Unit)
+            runCurrent()
+            assertEquals(2, saves)
+            assertEquals(false, viewModel.finished.saveFailed)
+        }
+
+    @Test
+    fun `jugar otra vez empieza otra partida del mismo modo, con sus propios repasos`() =
+        runTest {
+            givenWords(4)
+            val viewModel = viewModel(mode = GameMode.TIME_ATTACK)
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+
+            viewModel.onEvent(GameEvent.PlayAgainClicked)
+
+            assertEquals(1, viewModel.playing.question.number)
+            assertEquals(0, viewModel.playing.score)
+            assertEquals(GameStatusUi.Time(GameClock.Running(testScheduler.currentTime + 15_000), 15_000), viewModel.playing.status)
+            repeat(4) { answerAndPass(viewModel, isCorrect = false) }
+            assertEquals(4, viewModel.finished.summary.failed.size)
+            assertEquals(8, words.savedReviews.size)
+        }
+
+    @Test
+    fun `si dejan de quedar palabras suficientes, no se puede jugar otra vez`() =
+        runTest {
+            givenWords(4)
+            val viewModel = viewModel()
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+            assertEquals(true, viewModel.finished.canPlayAgain)
+
+            words.deleteWord("1")
+            runCurrent()
+
+            assertEquals(false, viewModel.finished.canPlayAgain)
+            viewModel.onEvent(GameEvent.PlayAgainClicked)
+            assertEquals(4, viewModel.finished.summary.correct.size)
         }
 
     @Test
@@ -290,7 +399,15 @@ class GameViewModelTest {
         val accounts = FakeAccountRepository().apply { session.value = guestSession }
         val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val clock = Clock.fixed(now, ZoneOffset.UTC)
+        // Avanza con el tiempo del test: si no, las palabras no vencerían nunca y Práctica esperaría sin fin.
+        val clock =
+            object : Clock() {
+                override fun getZone(): ZoneId = ZoneOffset.UTC
+
+                override fun withZone(zone: ZoneId): Clock = this
+
+                override fun instant(): Instant = now.plusMillis(testScheduler.currentTime)
+            }
         val reporter = FakeErrorReporter()
         var lastId = 0
         val questions = QuestionFactory(Random(seed = 1)) { "repaso-${lastId++}" }
@@ -298,6 +415,7 @@ class GameViewModelTest {
             mode,
             StartGame(accounts, languages, repository, FsrsScheduler(), SrsConfig(), questions, clock, reporter, dispatcher),
             FinishGame(repository, FsrsScheduler(), reporter),
+            ObservePracticeStatus(accounts, languages, repository, clock, reporter),
             GameEngine(GameConfig()),
             GameConfig(),
             clock,
@@ -307,6 +425,8 @@ class GameViewModelTest {
     }
 
     private val GameViewModel.playing get() = uiState.value as GameUiState.Playing
+
+    private val GameViewModel.finished get() = uiState.value as GameUiState.Finished
 
     /** La palabra N se traduce por "traducción N". */
     private val GameViewModel.correctIndex

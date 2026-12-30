@@ -317,7 +317,7 @@ class GameScreenTest {
     private fun show(initial: GameUiState) {
         state = initial
         compose.setContent {
-            AppTheme { ProvideAppLayout { GameScreen(state, { events += it }, SnackbarHostState()) } }
+            AppTheme { ProvideAppLayout { GameScreen(state, { events += it }, onBackClick = {}, SnackbarHostState()) } }
         }
     }
 }

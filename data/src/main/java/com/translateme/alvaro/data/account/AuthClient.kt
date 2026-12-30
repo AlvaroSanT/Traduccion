@@ -15,4 +15,7 @@ internal interface AuthClient {
     suspend fun signInWithGoogle(idToken: String): AuthUser
 
     suspend fun signInAnonymously(): AuthUser
+
+    /** El token que identifica al usuario en el Worker. [forceRefresh] pide otro aunque el actual no haya caducado. */
+    suspend fun idToken(forceRefresh: Boolean): String
 }

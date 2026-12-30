@@ -28,6 +28,11 @@ internal class FirebaseAuthClient
         }
 
         override suspend fun signInAnonymously(): AuthUser = checkNotNull(auth.signInAnonymously().await().user).toAuthUser()
+
+        override suspend fun idToken(forceRefresh: Boolean): String {
+            val user = checkNotNull(auth.currentUser) { "No hay sesión" }
+            return checkNotNull(user.getIdToken(forceRefresh).await().token)
+        }
     }
 
 private fun FirebaseUser.toAuthUser() = AuthUser(uid, isAnonymous)

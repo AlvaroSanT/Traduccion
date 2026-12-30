@@ -7,12 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +51,9 @@ class LanguagePickerScreenTest {
 
     private val searchField = TextFieldState()
     private val events = mutableListOf<LanguagePickerEvent>()
-    private var state by mutableStateOf(LanguagePickerUiState(List(58) { LanguageUi("code$it", "Idioma $it") }.toImmutableList()))
+    private var backClicks = 0
+    private val manyLanguages = List(58) { LanguageUi("code$it", "Idioma $it") }.toImmutableList()
+    private var state by mutableStateOf(LanguagePickerUiState(isFirstTime = true, allLanguages = manyLanguages))
 
     @Test
     fun `muestra el titulo, la busqueda y los idiomas, sin flecha de volver ni Tus idiomas`() {
@@ -73,7 +82,7 @@ class LanguagePickerScreenTest {
         show()
 
         compose.onNodeWithContentDescription(SEARCH).performTextInput("klingon ")
-        state = LanguagePickerUiState(hasNoResults = true)
+        state = LanguagePickerUiState(isFirstTime = true, hasNoResults = true)
 
         compose.onNodeWithText("Ningún idioma coincide con «klingon»").assertIsDisplayed()
         compose.onNodeWithText("Todos los idiomas").assertDoesNotExist()
@@ -145,8 +154,102 @@ class LanguagePickerScreenTest {
         compose.onNodeWithText("Idioma 57").assertIsDisplayed()
     }
 
+    @Test
+    fun `al cambiar se ven Tus idiomas, con sus palabras y el activo marcado, y despues los demas`() {
+        state = changing
+        show()
+
+        compose.onNode(hasText("Idioma") and isHeading()).assertIsDisplayed()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Idioma")).assertExists()
+        compose.onNodeWithText(TITLE).assertDoesNotExist()
+        val mine = compose.onNode(hasText("Tus idiomas") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val all = compose.onNode(hasText("Todos los idiomas") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(mine.bottom < all.top)
+        // Un solo elemento para TalkBack: nombre, palabras y si es el activo.
+        compose.onNode(hasText("Alemán") and hasText("1 palabra")).assertIsSelected().assertHeightIsAtLeast(56.dp)
+        compose.onNode(hasText("Árabe") and hasText("0 palabras")).assertIsDisplayed()
+        compose.onNode(isSelected()).assert(hasText("Alemán"))
+    }
+
+    @Test
+    fun `al cambiar se puede tocar un idioma de cada seccion`() {
+        state = changing
+        show()
+
+        listOf("Alemán", "Árabe", "Idioma 0").forEach { compose.onNodeWithText(it).performClick() }
+
+        assertEquals(listOf("de", "ar", "code0").map { LanguagePickerEvent.LanguageSelected(it) }, events)
+    }
+
+    @Test
+    fun `la flecha vuelve sin elegir nada, y mide 48 dp`() {
+        state = changing
+        show()
+
+        compose
+            .onNodeWithContentDescription("Atrás")
+            .assertTouchHeightIsEqualTo(48.dp)
+            .assertTouchWidthIsEqualTo(48.dp)
+            .performClick()
+
+        assertEquals(1, backClicks)
+        assertEquals(emptyList<LanguagePickerEvent>(), events)
+    }
+
+    @Test
+    fun `una seccion sin coincidencias no se ve`() {
+        state = changing.copy(allLanguages = persistentListOf())
+        show()
+        compose.onNodeWithText("Tus idiomas").assertIsDisplayed()
+        compose.onNodeWithText("Todos los idiomas").assertDoesNotExist()
+
+        state = changing.copy(myLanguages = persistentListOf())
+        compose.onNodeWithText("Tus idiomas").assertDoesNotExist()
+        compose.onNodeWithText("Todos los idiomas").assertIsDisplayed()
+    }
+
+    @Test
+    fun `al cambiar el titulo se va con el scroll y la busqueda no`() {
+        state = changing
+        show()
+
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Idioma 57"))
+
+        compose.onNodeWithText("Idioma").assertIsNotDisplayed()
+        compose.onNodeWithContentDescription(SEARCH).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w891dp-h411dp-land-hdpi")
+    fun `al cambiar en SHORT la flecha, el titulo y la busqueda van en la misma fila`() {
+        state = changing
+        show()
+
+        val back = compose.onNodeWithContentDescription("Atrás").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("Idioma").getUnclippedBoundsInRoot()
+        val search = compose.onNodeWithContentDescription(SEARCH).getUnclippedBoundsInRoot()
+
+        assertTrue(back.right <= title.left && title.right <= search.left)
+        assertTrue(maxOf(back.top, title.top, search.top) < minOf(back.bottom, title.bottom, search.bottom))
+        compose.onNodeWithText("Alemán").assertIsDisplayed()
+    }
+
+    private val changing =
+        LanguagePickerUiState(
+            isFirstTime = false,
+            myLanguages =
+                persistentListOf(
+                    StudyLanguageUi(LanguageUi("de", "Alemán"), wordCount = 1, isActive = true),
+                    StudyLanguageUi(LanguageUi("ar", "Árabe"), wordCount = 0, isActive = false),
+                ),
+            allLanguages = manyLanguages,
+        )
+
     private fun show() = compose.setContent { Screen() }
 
     @Composable
-    private fun Screen() = AppTheme { ProvideAppLayout { LanguagePickerScreen(state, searchField, events::add) } }
+    private fun Screen() =
+        AppTheme {
+            ProvideAppLayout { LanguagePickerScreen(state, searchField, events::add, onBackClick = { backClicks++ }) }
+        }
 }

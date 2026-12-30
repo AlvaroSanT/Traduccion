@@ -69,6 +69,17 @@ class MainBackStacks(
         if (visibleKey is WordFormKey) replaceWordForm(wordId) else open(WordFormKey(wordId))
     }
 
+    /** Cierra antes el formulario: su palabra es del idioma que se deja. Si la selección ya está abierta, no abre otra encima. */
+    fun openLanguagePicker() {
+        closeWordForm()
+        if (visibleKey !is LanguagePickerKey) open(LanguagePickerKey(isFirstTime = false))
+    }
+
+    /** Solo si sigue abierta: mientras se va, aún puede volver a pedirlo. */
+    fun closeLanguagePicker() {
+        if (visibleKey is LanguagePickerKey) removeLast()
+    }
+
     /** Va a Vocabulario, en su raíz, con el formulario de una palabra nueva. */
     fun addWords() {
         select(VocabularyKey)

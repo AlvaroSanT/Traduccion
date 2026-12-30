@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -70,6 +73,7 @@ import com.translateme.alvaro.ui.components.FullScreenLoading
 import com.translateme.alvaro.ui.components.LanguageButton
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.MainNavigationArea
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
 import com.translateme.alvaro.ui.components.WordCard
@@ -167,9 +171,12 @@ fun VocabularyScreen(
             }
 
             is VocabularyContent.Words -> {
+                val languageCode = state.language?.code.orEmpty()
                 WordList(
                     words = state.content.items,
-                    languageCode = state.language?.code.orEmpty(),
+                    languageCode = languageCode,
+                    // Cada idioma, con su scroll: al cambiar, el nuevo se ve desde la primera palabra.
+                    listState = key(languageCode) { rememberLazyListState() },
                     onWordClick = onWordClick,
                     onWordSwipe = { onEvent(VocabularyEvent.WordSwiped(it)) },
                     hasFailed = state.errorMessage != null,
@@ -240,6 +247,7 @@ private fun VocabularyTopBar(
 private fun WordList(
     words: ImmutableList<WordItemUi>,
     languageCode: String,
+    listState: LazyListState,
     onWordClick: (String) -> Unit,
     onWordSwipe: (String) -> Unit,
     hasFailed: Boolean,
@@ -252,6 +260,7 @@ private fun WordList(
     val width = Modifier.contentWidth()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         contentPadding =
             PaddingValues(
                 start = padding.calculateStartPadding(direction) + margin,
@@ -400,14 +409,16 @@ private fun Preview(
     pendingDeletionCount: Int = 0,
 ) = AppTheme {
     AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {
-        VocabularyScreen(
-            state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
-            onEvent = {},
-            onLanguageClick = {},
-            onAddClick = {},
-            onWordClick = {},
-            selectedWordId = null,
-            snackbarHostState = remember { SnackbarHostState() },
-        )
+        MainNavigationArea {
+            VocabularyScreen(
+                state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
+                onEvent = {},
+                onLanguageClick = {},
+                onAddClick = {},
+                onWordClick = {},
+                selectedWordId = null,
+                snackbarHostState = remember { SnackbarHostState() },
+            )
+        }
     }
 }

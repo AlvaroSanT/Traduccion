@@ -45,7 +45,10 @@ import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.language.GetAvailableLanguages
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.language.ObserveStudyLanguages
+import com.translateme.alvaro.domain.language.SelectStudyLanguage
 import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.SrsConfig
@@ -62,6 +65,7 @@ import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
+import com.translateme.alvaro.feature.language.LanguagePickerViewModel
 import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
 import com.translateme.alvaro.feature.vocabulary.WordFormEvent
@@ -116,7 +120,7 @@ internal fun vocabularyViewModel(
 /** Vocabulario y el formulario de verdad, con sus ViewModels y los repositorios en memoria. */
 internal class Vocabulary {
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
-    private val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
+    val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
     private val words = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
     private val spanish = Locale.forLanguageTag("es")
@@ -140,6 +144,15 @@ internal class Vocabulary {
     suspend fun confirmDeletions() = confirmDeletions.invoke()
 
     fun deleteOnAnotherDevice(id: String) = words.deleteWord(id)
+
+    fun languagePicker() =
+        LanguagePickerViewModel(
+            isFirstTime = false,
+            ObserveStudyLanguages(accounts, languages, reporter),
+            GetAvailableLanguages { spanish },
+            SelectStudyLanguage(accounts, languages, words, Clock.systemUTC(), reporter),
+            { spanish },
+        )
 
     fun form(
         wordId: String?,

@@ -4,6 +4,7 @@ import androidx.room3.withWriteTransaction
 import com.translateme.alvaro.data.local.AppDatabase
 import com.translateme.alvaro.data.local.ReviewLogDao
 import com.translateme.alvaro.data.local.WordDao
+import com.translateme.alvaro.data.local.WordEntity
 import com.translateme.alvaro.domain.common.IdGenerator
 import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.srs.Rating
@@ -90,9 +91,25 @@ internal class RoomVocabularyRepository
             // Lo de un invitado nunca se sube: no hay a quién contarle que se ha borrado.
             wordDao.deletePendingOfGuest(userId)
             reviewLogDao.deleteOfPendingDeletions(userId)
-            for (word in wordDao.getPendingDeletions(userId)) {
-                wordDao.update(word.toTombstone(deletedAt = now.toEpochMilli(), pendingRevision = idGenerator.newId()))
-            }
+            replaceWithTombstones(wordDao.getPendingDeletions(userId), now)
+        }
+
+        override suspend fun deleteVocabulary(
+            userId: String,
+            languageCode: String,
+            now: Instant,
+        ) = database.withWriteTransaction {
+            // Como en `confirmDeletions`: de un invitado no queda nada que subir.
+            wordDao.deleteLanguageOfGuest(userId, languageCode)
+            reviewLogDao.deleteOfLanguage(userId, languageCode)
+            replaceWithTombstones(wordDao.getAllWithPendingDeletions(userId, languageCode), now)
+        }
+
+        private suspend fun replaceWithTombstones(
+            words: List<WordEntity>,
+            now: Instant,
+        ) = words.forEach {
+            wordDao.update(it.toTombstone(deletedAt = now.toEpochMilli(), pendingRevision = idGenerator.newId()))
         }
 
         private companion object {
