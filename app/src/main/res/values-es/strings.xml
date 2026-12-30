@@ -22,6 +22,9 @@
     <string name="language_picker_mine">Tus idiomas</string>
     <string name="language_picker_all">Todos los idiomas</string>
     <string name="language_picker_no_results">Ningún idioma coincide con «%1$s»</string>
+    <string name="language_downloading">Descargando…</string>
+    <string name="language_waiting_for_connection">Se descargará cuando haya conexión</string>
+    <string name="language_download_failed">No se ha podido descargar</string>
 
     <string name="vocabulary_empty">Aún no tienes palabras en %1$s</string>
     <string name="vocabulary_add">Añadir</string>
@@ -110,6 +113,13 @@
         <item quantity="other">%1$d aciertos</item>
     </plurals>
     <string name="game_seconds">%1$d s</string>
+    <string name="game_time_bonus">+%1$d s</string>
+    <!-- Lo dice TalkBack una vez, cuando queda ese tiempo. -->
+    <plurals name="game_last_seconds">
+        <item quantity="one">Último segundo</item>
+        <item quantity="many">Últimos %1$d de segundos</item>
+        <item quantity="other">Últimos %1$d segundos</item>
+    </plurals>
     <string name="game_correct">Correcto</string>
     <string name="game_incorrect">Incorrecto. La respuesta es %1$s</string>
     <string name="summary_title">Resumen de la partida</string>
@@ -164,5 +174,7 @@
     <string name="message_game_interrupted">La partida se ha interrumpido y no se ha guardado</string>
     <string name="message_not_enough_words">Ya no tienes suficientes palabras para jugar</string>
     <string name="message_word_deleted">Esta palabra se ha borrado en otro dispositivo</string>
+    <!-- El nombre del idioma y los MB que ocupa, más o menos. -->
+    <string name="message_downloading_language">Descargando %1$s para usarlo sin conexión (unos %2$d MB)</string>
     <string name="message_unexpected_error">Algo ha fallado. Inténtalo de nuevo.</string>
 </resources>

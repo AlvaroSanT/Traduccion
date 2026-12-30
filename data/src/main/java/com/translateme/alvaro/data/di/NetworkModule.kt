@@ -1,6 +1,9 @@
 package com.translateme.alvaro.data.di
 
+import com.google.mlkit.common.model.RemoteModelManager
 import com.translateme.alvaro.data.BuildConfig
+import com.translateme.alvaro.data.language.MlKitModelClient
+import com.translateme.alvaro.data.language.ModelClient
 import com.translateme.alvaro.data.translation.RemoteTranslator
 import com.translateme.alvaro.data.translation.TranslationApi
 import com.translateme.alvaro.data.translation.TranslationConfig
@@ -36,6 +39,9 @@ object NetworkModule {
     @Provides
     @Online
     internal fun provideOnlineTranslator(translator: RemoteTranslator): Translator = translator
+
+    @Provides
+    internal fun provideModelClient(): ModelClient = MlKitModelClient(RemoteModelManager.getInstance())
 
     /** Provisional: hasta US-65 no se traduce con ML Kit, y es como si no hubiera ningún modelo descargado. */
     @Provides

@@ -16,6 +16,11 @@ sealed interface UserMessage {
     /** Se ha borrado en otro dispositivo mientras se editaba. */
     data object WordDeleted : UserMessage
 
+    data class DownloadingLanguage(
+        val languageName: String,
+        val megabytes: Int,
+    ) : UserMessage
+
     data object UnexpectedError : UserMessage
 }
 

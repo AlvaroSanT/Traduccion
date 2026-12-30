@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
@@ -56,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -231,6 +233,31 @@ class PracticeTest {
 
         compose.onNode(hasText("Nueva palabra") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNodeWithText("Vocabulario").assertIsSelected()
+    }
+
+    @Test
+    fun `G8 y G8b en Contrarreloj el tiempo corre en segundo plano, y si se acaba se ve el resumen al volver`() {
+        openPractice(*translations, sameTerm = false)
+        compose.onNodeWithText("Contrarreloj").performClick()
+        compose.onNodeWithText("15 s").assertIsDisplayed()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+
+        leaveAndReturn(Duration.ofSeconds(4))
+        compose.onNodeWithText("Término de uno").assertIsDisplayed()
+        compose.onNodeWithText("¿Te rindes?").assertDoesNotExist()
+
+        leaveAndReturn(Duration.ofSeconds(8))
+        compose.onNodeWithText("0 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("1 fallo").assertIsDisplayed()
+        assertEquals(listOf(Rating.AGAIN), words.savedReviews.map { it.rating })
+    }
+
+    /** Sale de la app y vuelve, con el dispositivo en reposo mientras tanto. */
+    private fun leaveAndReturn(away: Duration) {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        ShadowSystemClock.simulateDeepSleep(away)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
     }
 
     private fun playWholeGame() {

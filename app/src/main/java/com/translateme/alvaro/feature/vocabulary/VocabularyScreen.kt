@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.WordSort
@@ -168,7 +169,8 @@ fun VocabularyScreen(
                 .then(if (hidesBar) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier),
         topBar = {
             if (state.language != null) {
-                VocabularyTopBar(state, state.language, onEvent, onLanguageClick, barState.takeIf { hidesBar })
+                val isDownloading = state.modelStatus == ModelStatus.DOWNLOADING
+                VocabularyTopBar(state, state.language, isDownloading, onEvent, onLanguageClick, barState.takeIf { hidesBar })
             }
         },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
@@ -257,6 +259,7 @@ private fun DeletionSnackbar(
 private fun VocabularyTopBar(
     state: VocabularyUiState,
     language: LanguageUi,
+    isDownloading: Boolean,
     onEvent: (VocabularyEvent) -> Unit,
     onLanguageClick: () -> Unit,
     hidingState: TopAppBarState?,
@@ -288,7 +291,7 @@ private fun VocabularyTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LanguageButton(language, onLanguageClick, Modifier.weight(1f, fill = false))
+            LanguageButton(language, onLanguageClick, Modifier.weight(1f, fill = false), isDownloading)
             // El icono, no su área táctil, queda alineado con las tarjetas.
             if (hasWords) SortButton(state.sort, { onEvent(VocabularyEvent.SortSelected(it)) }, Modifier.offset(x = IconButtonInset))
         }

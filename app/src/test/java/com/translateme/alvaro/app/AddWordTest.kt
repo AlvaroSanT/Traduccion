@@ -42,12 +42,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.translateme.alvaro.domain.account.AccountRepository
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.ErrorReporter
+import com.translateme.alvaro.domain.common.FakeConnectivity
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.language.FakeModelRepository
 import com.translateme.alvaro.domain.language.GetAvailableLanguages
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.language.ModelRepository
+import com.translateme.alvaro.domain.language.ObserveActiveLanguage
+import com.translateme.alvaro.domain.language.ObserveModelStatus
 import com.translateme.alvaro.domain.language.ObserveStudyLanguages
+import com.translateme.alvaro.domain.language.RetryModelDownload
 import com.translateme.alvaro.domain.language.SelectStudyLanguage
 import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.srs.FsrsState
@@ -106,8 +112,11 @@ internal fun vocabularyViewModel(
     languages: LanguageRepository,
     words: VocabularyRepository,
     reporter: ErrorReporter,
+    models: ModelRepository = FakeModelRepository(),
 ) = VocabularyViewModel(
     ObserveVocabulary(accounts, languages, words, SrsConfig(), reporter),
+    ObserveActiveLanguage(accounts, languages, reporter),
+    ObserveModelStatus(models, { Locale.forLanguageTag("es") }, reporter),
     ObservePendingDeletionCount(accounts, words, reporter),
     DeleteWord(accounts, words, Clock.systemUTC(), reporter),
     UndoDeletions(accounts, words, reporter),
@@ -122,11 +131,13 @@ internal fun vocabularyViewModel(
 internal class Vocabulary {
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
     val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
+    val models = FakeModelRepository()
+    val userMessages = UserMessages()
     private val words = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
     private val spanish = Locale.forLanguageTag("es")
 
-    val list = vocabularyViewModel(accounts, languages, words, reporter)
+    val list = vocabularyViewModel(accounts, languages, words, reporter, models)
     private val confirmDeletions = ConfirmDeletions(accounts, words, Clock.systemUTC(), reporter)
     private val deleteWord = DeleteWord(accounts, words, Clock.systemUTC(), reporter)
     private val addWord =
@@ -150,9 +161,13 @@ internal class Vocabulary {
         LanguagePickerViewModel(
             isFirstTime = false,
             ObserveStudyLanguages(accounts, languages, reporter),
+            ObserveModelStatus(models, { spanish }, reporter),
             GetAvailableLanguages { spanish },
-            SelectStudyLanguage(accounts, languages, words, Clock.systemUTC(), reporter),
+            SelectStudyLanguage(accounts, languages, words, models, FakeConnectivity(), { spanish }, Clock.systemUTC(), reporter),
+            RetryModelDownload(models, { spanish }, reporter),
             { spanish },
+            ConfigModule.downloadNotice(userMessages),
+            CoroutineScope(Dispatchers.Unconfined),
         )
 
     fun form(

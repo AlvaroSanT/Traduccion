@@ -24,6 +24,9 @@
     <string name="language_picker_mine">Your languages</string>
     <string name="language_picker_all">All languages</string>
     <string name="language_picker_no_results">No language matches “%1$s”</string>
+    <string name="language_downloading">Downloading…</string>
+    <string name="language_waiting_for_connection">Will download when there\'s a connection</string>
+    <string name="language_download_failed">Couldn\'t download</string>
 
     <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
     <string name="vocabulary_add">Add</string>
@@ -105,6 +108,12 @@
         <item quantity="other">%1$d correct answers</item>
     </plurals>
     <string name="game_seconds">%1$d s</string>
+    <string name="game_time_bonus">+%1$d s</string>
+    <!-- Lo dice TalkBack una vez, cuando queda ese tiempo. -->
+    <plurals name="game_last_seconds">
+        <item quantity="one">Last second</item>
+        <item quantity="other">Last %1$d seconds</item>
+    </plurals>
     <string name="game_correct">Correct</string>
     <string name="game_incorrect">Incorrect. The answer is %1$s</string>
     <string name="summary_title">Game summary</string>
@@ -160,5 +169,7 @@
     <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
     <string name="message_not_enough_words">You no longer have enough words to play</string>
     <string name="message_word_deleted">This word was deleted on another device</string>
+    <!-- El nombre del idioma y los MB que ocupa, más o menos. -->
+    <string name="message_downloading_language">Downloading %1$s to use it offline (about %2$d MB)</string>
     <string name="message_unexpected_error">Something went wrong. Try again.</string>
 </resources>

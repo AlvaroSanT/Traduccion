@@ -53,6 +53,10 @@ class GameViewModelTest {
     private val words = FakeVocabularyRepository()
     private val store = ViewModelStore()
 
+    /** Lo que el dispositivo ha pasado en reposo: el reloj sigue, pero `delay` no lo cuenta. */
+    private var sleptMillis = 0L
+    private val TestScope.elapsed get() = testScheduler.currentTime + sleptMillis
+
     @Test
     fun `mientras prepara las preguntas esta cargando`() =
         runTest {
@@ -233,6 +237,104 @@ class GameViewModelTest {
 
             assertEquals(false, viewModel.finished.saveFailed)
             assertEquals(listOf(Rating.AGAIN, Rating.AGAIN), words.savedReviews.map { it.rating })
+        }
+
+    @Test
+    fun `G6 un acierto con 4 s deja 7 s, lo dice con +3 s y el tiempo no baja durante el resultado`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel(mode = GameMode.TIME_ATTACK)
+            pass(11_000)
+
+            viewModel.answer(viewModel.correctIndex)
+
+            assertEquals(3, viewModel.playing.feedback?.bonusSeconds)
+            assertEquals(GameClock.Paused(7_000), viewModel.clock)
+            pass(FEEDBACK_MILLIS - 1)
+            assertEquals(GameClock.Paused(7_000), viewModel.clock)
+            pass(1)
+            assertEquals(GameClock.Running(testScheduler.currentTime + 7_000), viewModel.clock)
+            assertEquals(null, viewModel.playing.feedback)
+        }
+
+    @Test
+    fun `ni un fallo en Contrarreloj ni un acierto en Supervivencia suman tiempo`() =
+        runTest {
+            givenWords(5)
+            val timeAttack = viewModel(mode = GameMode.TIME_ATTACK)
+            timeAttack.answer(timeAttack.correctIndex + 1)
+            val survival = viewModel()
+            survival.answer(survival.correctIndex)
+
+            assertEquals(null, checkNotNull(timeAttack.playing.feedback).bonusSeconds)
+            assertEquals(null, checkNotNull(survival.playing.feedback).bonusSeconds)
+        }
+
+    @Test
+    fun `G8 al volver a los 4 s con 9 s restantes quedan 5 s, y se acaban a los 5 s`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel(mode = GameMode.TIME_ATTACK)
+            pass(6_000)
+
+            returnAfterSleeping(viewModel, 4_000)
+
+            assertEquals(GameClock.Running(elapsed + 5_000), viewModel.clock)
+            assertEquals(false, viewModel.playing.isSurrenderDialogVisible)
+            pass(4_999)
+            assertEquals(null, viewModel.playing.feedback)
+            pass(1)
+            assertEquals(null, checkNotNull(viewModel.playing.feedback).selectedIndex)
+        }
+
+    @Test
+    fun `G8b al volver a los 12 s con 9 s restantes, la pregunta es un fallo y se ve el resumen`() =
+        runTest {
+            givenWords(5)
+            var saves = 0
+            val viewModel = viewModel(repository(onSave = { saves++ }), GameMode.TIME_ATTACK)
+            pass(6_000)
+
+            returnAfterSleeping(viewModel, 12_000)
+
+            assertEquals(
+                listOf("término 1"),
+                viewModel.finished.summary.failed
+                    .map { it.term },
+            )
+            assertEquals(listOf(Rating.AGAIN), words.savedReviews.map { it.rating })
+            assertEquals(listOf(now.plusSeconds(15)), words.savedReviews.map { it.reviewedAt })
+
+            // Volver otra vez, ya en el resumen, no guarda de nuevo.
+            returnAfterSleeping(viewModel, 1_000)
+            assertEquals(1, saves)
+        }
+
+    @Test
+    fun `volver en Supervivencia no cambia nada`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel()
+            val state = viewModel.uiState.value
+
+            returnAfterSleeping(viewModel, 60_000)
+
+            assertEquals(state, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `G11 la ultima palabra termina la partida aunque queden 20 s`() =
+        runTest {
+            givenWords(4)
+            val viewModel = viewModel(mode = GameMode.TIME_ATTACK)
+            repeat(3) { answerAndPass(viewModel, isCorrect = true) }
+            pass(4_000)
+            assertEquals(GameClock.Running(elapsed + 20_000), viewModel.clock)
+
+            answerAndPass(viewModel, isCorrect = true)
+
+            assertEquals(4, viewModel.finished.summary.correct.size)
+            assertEquals(true, viewModel.finished.summary.isVocabularyCompleted)
         }
 
     @Test
@@ -596,7 +698,7 @@ class GameViewModelTest {
 
                 override fun withZone(zone: ZoneId): Clock = this
 
-                override fun instant(): Instant = now.plusMillis(testScheduler.currentTime)
+                override fun instant(): Instant = now.plusMillis(elapsed)
             }
         val reporter = FakeErrorReporter()
         var lastId = 0
@@ -609,12 +711,14 @@ class GameViewModelTest {
             GameEngine(GameConfig()),
             GameConfig(),
             clock,
-            { testScheduler.currentTime },
+            { elapsed },
             CoroutineScope(dispatcher),
         ).also { store.put("partida", it) }
     }
 
     private val GameViewModel.playing get() = uiState.value as GameUiState.Playing
+
+    private val GameViewModel.clock get() = (playing.status as GameStatusUi.Time).clock
 
     private val GameViewModel.finished get() = uiState.value as GameUiState.Finished
 
@@ -635,6 +739,16 @@ class GameViewModelTest {
     ) {
         viewModel.answer(if (isCorrect) viewModel.correctIndex else viewModel.correctIndex + 1)
         pass(FEEDBACK_MILLIS)
+    }
+
+    /** La app pasa a segundo plano con el dispositivo en reposo y vuelve. */
+    private fun TestScope.returnAfterSleeping(
+        viewModel: GameViewModel,
+        millis: Long,
+    ) {
+        sleptMillis += millis
+        viewModel.onEvent(GameEvent.ReturnedToForeground)
+        runCurrent()
     }
 
     private fun TestScope.pass(millis: Long) {
