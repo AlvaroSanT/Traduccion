@@ -69,6 +69,22 @@ class MainBackStacksTest {
     }
 
     @Test
+    fun `el boton de idioma cierra el formulario y abre una sola seleccion, que al cerrarse vuelve a Vocabulario`() {
+        backStacks.openWord("1")
+
+        backStacks.openLanguagePicker()
+        backStacks.openLanguagePicker()
+
+        val stack = backStacks.stacks.getValue(VocabularyKey)
+        assertEquals(listOf(VocabularyKey, LanguagePickerKey(isFirstTime = false)), stack.toList())
+
+        backStacks.closeLanguagePicker()
+        backStacks.closeLanguagePicker()
+
+        assertEquals(listOf<NavKey>(VocabularyKey), stack.toList())
+    }
+
+    @Test
     fun `Añadir abre un solo formulario aunque se toque dos veces`() {
         backStacks.openWordForm()
         backStacks.openWordForm()
