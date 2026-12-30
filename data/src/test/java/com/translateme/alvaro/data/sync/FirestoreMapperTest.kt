@@ -36,8 +36,6 @@ class FirestoreMapperTest {
             "updatedAt" to Timestamp(1, 500_000_000),
             "deletedAt" to null,
         )
-    private val reviews =
-        FieldValue.arrayUnion(mapOf("id" to "a", "rating" to "GOOD", "at" to Timestamp(2, 0), "mode" to "SURVIVAL"))
 
     private fun revision(base: String?) =
         mapOf("syncedAt" to FieldValue.serverTimestamp(), "deviceId" to "movil", "revision" to "r2", "baseRevision" to base)
@@ -59,12 +57,18 @@ class FirestoreMapperTest {
 
     @Test
     fun `una palabra nueva lleva todos los campos, tambien los nulos y los repasos vacios`() {
-        assertEquals(content + revision(base = null) + ("reviews" to emptyList<Any>()), WordUpload(newWord, emptyList()).toFirestore("movil"))
+        assertEquals(
+            content + revision(base = null) + ("reviews" to emptyList<Any>()),
+            WordUpload(newWord, emptyList()).toFirestore("movil"),
+        )
     }
 
     @Test
     fun `una palabra nueva con repasos los lleva desde el principio`() {
-        assertEquals(content + revision(base = null) + ("reviews" to reviews), WordUpload(newWord, listOf(review)).toFirestore("movil"))
+        val fields = WordUpload(newWord, listOf(review)).toFirestore("movil")
+
+        assertEquals(content + revision(base = null), fields - "reviews")
+        assertAddsReviews(fields)
     }
 
     @Test
@@ -74,9 +78,18 @@ class FirestoreMapperTest {
 
     @Test
     fun `si solo hay repasos no va el contenido`() {
-        val upload = WordUpload(savedWord.copy(isContentDirty = false), listOf(review))
+        val fields = WordUpload(savedWord.copy(isContentDirty = false), listOf(review)).toFirestore("movil")
 
-        assertEquals(mapOf("reviews" to reviews) + revision(base = "r1"), upload.toFirestore("movil"))
+        assertEquals(revision(base = "r1"), fields - "reviews")
+        assertAddsReviews(fields)
+    }
+
+    @Test
+    fun `un repaso`() {
+        assertEquals(
+            mapOf("id" to "a", "rating" to "GOOD", "at" to Timestamp(2, 0), "mode" to "SURVIVAL"),
+            review.toFirestore(),
+        )
     }
 
     @Test
@@ -94,4 +107,8 @@ class FirestoreMapperTest {
 
         assertEquals(content + deleted + revision(base = "r1"), upload.toFirestore("movil"))
     }
+
+    /** Dos `arrayUnion` iguales no son iguales para `equals`: se compara de qué tipo es. */
+    private fun assertAddsReviews(fields: Map<String, Any?>) =
+        assertEquals(FieldValue.arrayUnion("otro").javaClass, fields.getValue("reviews")?.javaClass)
 }

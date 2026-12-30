@@ -47,7 +47,7 @@ internal class Uploader
             errorReporter.catchUnexpected(onUnexpected = { UploadResult.RETRY }) {
                 mutex.withLock {
                     try {
-                        if (canUpload(userId)) Unit
+                        if (canUpload(userId)) uploadPending(userId)
                         UploadResult.DONE
                     } catch (_: RemoteUnavailableException) {
                         UploadResult.RETRY
@@ -60,7 +60,11 @@ internal class Uploader
 
         private suspend fun uploadPending(userId: String) {
             val deviceId = deviceId(userId)
-            database.studyLanguageDao().getDirty(userId).chunked(config.batchSize).forEach { uploadLanguages(userId, deviceId, it) }
+            database
+                .studyLanguageDao()
+                .getDirty(userId)
+                .chunked(config.batchSize)
+                .forEach { uploadLanguages(userId, deviceId, it) }
             // La lista se pide una vez: si se repitiera hasta vaciarla, una palabra rechazada no la dejaría terminar.
             database.wordDao().getPendingUploadIds(userId).chunked(config.batchSize).forEach { ids ->
                 uploadWords(userId, deviceId, pendingWords(userId, ids))

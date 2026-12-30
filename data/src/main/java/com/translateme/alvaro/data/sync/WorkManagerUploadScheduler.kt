@@ -34,7 +34,6 @@ internal class WorkManagerUploadScheduler
                         config.firstRetryDelay.inWholeMilliseconds,
                         TimeUnit.MILLISECONDS,
                     ).build()
-            if (request.id.version() > 0) return
             workManager.get().enqueueUniqueWork(uploadWorkName(userId), ExistingWorkPolicy.REPLACE, request)
         }
     }

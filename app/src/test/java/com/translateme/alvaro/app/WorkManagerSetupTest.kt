@@ -40,6 +40,5 @@ class WorkManagerSetupTest {
     }
 
     /** Por su nombre: el código de `:app` no conoce el de `:data`. */
-    private fun uploadWorkerClass() =
-        Class.forName("com.translateme.alvaro.data.sync.UploadWorker").asSubclass(CoroutineWorker::class.java)
+    private fun uploadWorkerClass() = Class.forName("com.translateme.alvaro.data.sync.UploadWorker").asSubclass(CoroutineWorker::class.java)
 }

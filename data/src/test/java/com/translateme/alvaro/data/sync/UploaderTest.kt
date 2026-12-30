@@ -15,6 +15,7 @@ import com.translateme.alvaro.domain.vocabulary.newWord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,6 +28,10 @@ import org.robolectric.RobolectricTestRunner
 import java.time.Instant
 import java.util.Locale
 
+/**
+ * Los M5 usan Room mientras Firestore contesta. Van en tiempo real: el reloj virtual no espera a los hilos de
+ * Room y daría por agotado el tiempo de respuesta.
+ */
 @RunWith(RobolectricTestRunner::class)
 class UploaderTest {
     private val database = inMemoryDatabase()
@@ -34,6 +39,7 @@ class UploaderTest {
     private val remote = FakeRemoteStore()
     private val reporter = FakeErrorReporter()
     private var lastId = 0
+    private var lastDeviceId = 0
     private val vocabulary =
         RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), FakeUploadScheduler()) { "revision-${++lastId}" }
     private val uploader = uploader(SyncConfig())
@@ -88,7 +94,7 @@ class UploaderTest {
 
     @Test
     fun `M5 si se edita mientras se sube, la segunda version tambien se sube`() =
-        runTest {
+        runBlocking {
             givenAccount()
             addWord("1")
             remote.afterSaving = {
@@ -114,7 +120,7 @@ class UploaderTest {
 
     @Test
     fun `M5 si el trabajo se sustituye a mitad de una subida, el nuevo espera y su version se acepta`() =
-        runTest {
+        runBlocking {
             givenAccount()
             addWord("1")
             database.studyLanguageDao().confirmUpload("ana", "de", 1)
@@ -141,7 +147,7 @@ class UploaderTest {
 
     @Test
     fun `M5 un idioma que se vuelve a elegir mientras se sube sigue pendiente`() =
-        runTest {
+        runBlocking {
             givenAccount()
             remote.afterSaving = { database.studyLanguageDao().markSelected("ana", "de", 9) }
 
@@ -301,8 +307,7 @@ class UploaderTest {
         assertEquals(0, remote.wordRequests.size)
     }
 
-    private fun uploader(config: SyncConfig) =
-        Uploader(database, auth, remote, { "dispositivo-${++lastId}" }, reporter, config)
+    private fun uploader(config: SyncConfig) = Uploader(database, auth, remote, { "dispositivo-${++lastDeviceId}" }, reporter, config)
 
     private suspend fun givenAccount(isGuest: Boolean = false) {
         database.userDao().insert(UserEntity("ana", isGuest))

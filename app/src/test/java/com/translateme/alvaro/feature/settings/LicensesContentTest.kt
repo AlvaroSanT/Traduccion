@@ -79,14 +79,34 @@ class LicensesContentTest {
     fun `la BSD con el copyright de Google solo la lleva protobuf`() {
         val bsd = content.libraries.filter { library -> library.licenses.any { it.name.startsWith("BSD") } }
 
-        assertEquals(listOf("androidx.datastore:datastore-preferences-external-protobuf"), bsd.map { it.id })
+        // Las dos son protobuf: DataStore lleva dentro su propia copia y Firestore usa la original.
+        assertEquals(
+            setOf("androidx.datastore:datastore-preferences-external-protobuf", "com.google.protobuf:protobuf-javalite"),
+            bsd.map { it.id }.toSet(),
+        )
         assertTrue(
             bsd
-                .single()
+                .first()
                 .licenses
                 .single()
                 .text!!
                 .contains("Copyright 2008 Google Inc."),
+        )
+    }
+
+    /** Como la BSD: el texto de la MIT lleva el copyright de su autor. */
+    @Test
+    fun `la MIT general solo la lleva animal-sniffer`() {
+        val mit = content.libraries.filter { library -> library.licenses.any { it.url == "https://spdx.org/licenses/MIT.html" } }
+
+        assertEquals(listOf("org.codehaus.mojo:animal-sniffer-annotations"), mit.map { it.id })
+        assertTrue(
+            mit
+                .single()
+                .licenses
+                .single()
+                .text!!
+                .contains("Kohsuke Kawaguchi"),
         )
     }
 }

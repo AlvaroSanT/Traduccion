@@ -46,11 +46,17 @@ class ObserveAppState
             languages
                 .observeActiveLanguage(session.userId)
                 .map { if (it == null) AppState.NeedsLanguage else AppState.Ready }
-                .onStart { completePendingDeletions(session.userId) }
+                .onStart {
+                    completePendingDeletions(session.userId)
+                    retryUpload(session.userId)
+                }
 
         /** Si falla se informa y la app se abre igual: las palabras siguen ocultas y se intentará en el próximo arranque. */
         private suspend fun completePendingDeletions(userId: String) {
             if (!completedFor.add(userId)) return
             errorReporter.catchUnexpected(onUnexpected = {}) { vocabulary.confirmDeletions(userId, clock.instant()) }
         }
+
+        /** Tras varios intentos fallidos, el siguiente puede tardar horas: al volver a la app no se espera. */
+        private suspend fun retryUpload(userId: String) = errorReporter.catchUnexpected(onUnexpected = {}) { uploads.schedule(userId) }
     }

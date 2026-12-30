@@ -22,6 +22,7 @@ internal fun WordUpload.toFirestore(deviceId: String): Map<String, Any?> =
         if (word.isContentDirty) putAll(word.content())
         reviewsField()?.let { put("reviews", it) }
         put("syncedAt", FieldValue.serverTimestamp())
+        put("deviceId", deviceId)
         put("revision", revision)
         put("baseRevision", word.remoteRevision)
     }
@@ -41,13 +42,16 @@ private fun WordEntity.content(): Map<String, Any?> =
 private fun WordUpload.reviewsField(): Any? =
     when {
         word.deletedAt != null -> emptyList<Any>()
+
         reviews.isNotEmpty() -> FieldValue.arrayUnion(*reviews.map { it.toFirestore() }.toTypedArray())
+
         // Las reglas exigen el campo desde que se crea.
         word.remoteRevision == null -> emptyList<Any>()
+
         else -> null
     }
 
-private fun ReviewLogEntity.toFirestore(): Map<String, Any> =
+internal fun ReviewLogEntity.toFirestore(): Map<String, Any> =
     mapOf(
         "id" to id,
         "rating" to rating.name,

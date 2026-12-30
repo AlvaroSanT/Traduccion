@@ -121,7 +121,12 @@ class RoomLanguageRepositoryTest {
         runTest {
             repository.selectLanguage("luis", "de", Instant.ofEpochMilli(1))
             repository.selectLanguage("ana", "de", Instant.ofEpochMilli(2))
-            RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), uploads) { "revision" }.addWord("ana", word("1"))
+            RoomVocabularyRepository(
+                database,
+                database.wordDao(),
+                database.reviewLogDao(),
+                uploads,
+            ) { "revision" }.addWord("ana", word("1"))
 
             assertEquals(listOf(StudyLanguage("de", 1, isActive = true)), repository.observeStudyLanguages("ana").first())
             assertEquals(listOf(StudyLanguage("de", 0, isActive = false)), repository.observeStudyLanguages("luis").first())

@@ -118,6 +118,13 @@ class KeepSessionTest {
     ) {
         /** El primero es el que quita la splash: si no fuera el definitivo, se vería otra pantalla un momento. */
         suspend fun firstState(): AppState =
-            ObserveAppState(accounts, languages, FakeVocabularyRepository(), FakeUploadScheduler(), Clock.systemUTC(), FakeErrorReporter())().first()
+            ObserveAppState(
+                accounts,
+                languages,
+                FakeVocabularyRepository(),
+                FakeUploadScheduler(),
+                Clock.systemUTC(),
+                FakeErrorReporter(),
+            )().first()
     }
 }

@@ -108,7 +108,13 @@ class UploadWorkTest {
             driver.setAllConstraintsMet(work.id)
             awaitWork { it.state == WorkInfo.State.SUCCEEDED }
 
-            assertEquals(setOf("1", "2"), remote.wordRequests.single().map { it.word.id }.toSet())
+            assertEquals(
+                setOf("1", "2"),
+                remote.wordRequests
+                    .single()
+                    .map { it.word.id }
+                    .toSet(),
+            )
         }
 
     @Test

@@ -63,5 +63,6 @@ internal class RoomLanguageRepository
                 it[activeUserKey] = userId
                 it[activeLanguageKey] = languageCode
             }
+            uploads.schedule(userId)
         }
     }
