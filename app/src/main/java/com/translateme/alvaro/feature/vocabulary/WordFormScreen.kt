@@ -70,12 +70,14 @@ fun WordFormRoute(
     onClose: () -> Unit,
     onOpenWord: (String?) -> Unit,
     onLeave: (TopLevelKey) -> Unit,
+    onChangeLanguage: () -> Unit,
     onWordDeleted: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnOpenWord by rememberUpdatedState(onOpenWord)
     val currentOnLeave by rememberUpdatedState(onLeave)
+    val currentOnChangeLanguage by rememberUpdatedState(onChangeLanguage)
     val currentOnWordDeleted by rememberUpdatedState(onWordDeleted)
     OnCloseRequest { viewModel.onEvent(WordFormEvent.CloseRequested) }
     requests.Handle(remember(viewModel) { { viewModel.onEvent(it) } })
@@ -99,6 +101,11 @@ fun WordFormRoute(
 
             is WordFormResult.Leave -> {
                 currentOnLeave(result.destination)
+                viewModel.onEvent(WordFormEvent.ResultConsumed)
+            }
+
+            WordFormResult.ChangeLanguage -> {
+                currentOnChangeLanguage()
                 viewModel.onEvent(WordFormEvent.ResultConsumed)
             }
 

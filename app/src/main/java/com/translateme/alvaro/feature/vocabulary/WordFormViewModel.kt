@@ -77,6 +77,8 @@ sealed interface WordFormResult {
     data class Leave(
         val destination: TopLevelKey,
     ) : WordFormResult
+
+    data object ChangeLanguage : WordFormResult
 }
 
 sealed interface WordFormEvent {
@@ -101,6 +103,9 @@ sealed interface WordFormEvent {
     data class LeaveRequested(
         val destination: TopLevelKey,
     ) : WordFormEvent
+
+    /** Tocar el botón de idioma con dos paneles. */
+    data object ChangeLanguageRequested : WordFormEvent
 
     data object DiscardConfirmed : WordFormEvent
 
@@ -173,6 +178,10 @@ class WordFormViewModel
 
                 is WordFormEvent.LeaveRequested -> {
                     requestExit(WordFormResult.Leave(event.destination))
+                }
+
+                WordFormEvent.ChangeLanguageRequested -> {
+                    requestExit(WordFormResult.ChangeLanguage)
                 }
 
                 WordFormEvent.DiscardConfirmed -> {

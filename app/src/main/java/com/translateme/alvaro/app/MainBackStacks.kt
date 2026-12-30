@@ -71,6 +71,11 @@ class MainBackStacks(
 
     /** Cierra antes el formulario: su palabra es del idioma que se deja. Si la selección ya está abierta, no abre otra encima. */
     fun openLanguagePicker() {
+        if (!asksWordForm(WordFormEvent.ChangeLanguageRequested)) leaveWordFormForLanguagePicker()
+    }
+
+    /** Abre la selección de idioma sin preguntar al formulario. */
+    fun leaveWordFormForLanguagePicker() {
         closeWordForm()
         if (visibleKey !is LanguagePickerKey) open(LanguagePickerKey(isFirstTime = false))
     }

@@ -523,6 +523,7 @@ class WordFormViewModelTest {
         WordFormEvent.CloseRequested to WordFormResult.Close,
         WordFormEvent.OpenOtherRequested(wordId) to WordFormResult.OpenWord(wordId),
         WordFormEvent.LeaveRequested(destination) to WordFormResult.Leave(destination),
+        WordFormEvent.ChangeLanguageRequested to WordFormResult.ChangeLanguage,
     )
 
     private suspend fun editing(): WordFormViewModel {

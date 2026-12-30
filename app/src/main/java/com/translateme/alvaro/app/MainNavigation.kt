@@ -201,6 +201,7 @@ internal fun mainEntry(
                     onClose = backStacks::closeWordForm,
                     onOpenWord = backStacks::replaceWordForm,
                     onLeave = backStacks::leaveWordForm,
+                    onChangeLanguage = backStacks::leaveWordFormForLanguagePicker,
                     onWordDeleted = { userMessages.send(UserMessage.WordDeleted) },
                 )
             }
