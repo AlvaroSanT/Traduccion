@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { translate } from "../src/chain";
 import { handle } from "../src/index";
 import { azure } from "../src/providers/azure";
 import { stubFirebaseKeys, token } from "./firebase";
 import { emptyDatabase, testEnv, URL as WORKER_URL } from "./request";
 
-const env = { ...testEnv, AZURE_KEY: "clave-de-prueba", AZURE_REGION: "westeurope" };
+const env = { ...testEnv, AZURE_REGION: "westeurope" };
 const HOUSE = { text: "house", from: "en", to: "es" };
 
 type Entry = [displayTarget: string, posTag: string, confidence: number];
@@ -198,10 +199,10 @@ describe("petición", () => {
 });
 
 describe("fallos", () => {
-  it.each([401, 403, 429, 500])("un %i es un error", async (status) => {
+  it.each([401, 403, 429, 500])("con un %i, Azure no da respuesta", async (status) => {
     stubAzure({ translate: new Response("{}", { status }) });
-    const result = await azure(env).translate({ text: "Haus", from: "de", to: "es" });
-    expect(result).toEqual({ kind: "error" });
+    const result = await translate({ text: "Haus", from: "de", to: "es" }, [azure(env)]);
+    expect(result).toBeUndefined();
   });
 
   it("si falla el diccionario no se traduce: la respuesta incompleta se guardaría", async () => {
@@ -209,7 +210,7 @@ describe("fallos", () => {
       lookup: new Response("{}", { status: 500 }),
       translate: translation("casa"),
     });
-    expect(await azure(env).translate(HOUSE)).toEqual({ kind: "error" });
+    expect(await translate(HOUSE, [azure(env)])).toBeUndefined();
     expect(operations(calls)).toEqual(["dictionary/lookup"]);
   });
 

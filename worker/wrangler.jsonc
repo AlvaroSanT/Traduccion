@@ -10,7 +10,9 @@
     "FIREBASE_PROJECT_ID": "translateme-4cba7",
     // Traducciones al día que no salen de la caché.
     "DAILY_LIMIT": 300,
-    "GUEST_DAILY_LIMIT": 100
+    "GUEST_DAILY_LIMIT": 100,
+    // La región del recurso de Azure Translator, como "westeurope".
+    "AZURE_REGION": "global"
   },
   // Sin database_id: Wrangler la busca por su nombre. La crea la CI en el primer despliegue.
   "d1_databases": [{ "binding": "DB", "database_name": "translateme" }],

@@ -1,7 +1,9 @@
+import type { Env } from "./index";
+import { azure } from "./providers/azure";
 import type { Candidate, Provider, ProviderResult, TranslateRequest } from "./providers/provider";
 
 /** Por orden de preferencia. */
-export const chain: Provider[] = [];
+export const chain = (env: Env): Provider[] => [azure(env)];
 
 export interface Translation {
   provider: string;

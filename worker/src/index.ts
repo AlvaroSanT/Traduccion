@@ -11,6 +11,9 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   DAILY_LIMIT: number;
   GUEST_DAILY_LIMIT: number;
+  /** Secreto del Worker. En local, en `.dev.vars`. */
+  AZURE_KEY: string;
+  AZURE_REGION: string;
 }
 
 type Result =
@@ -22,7 +25,7 @@ const failure = (status: number, error: string): Result => ({ status, body: { er
 export async function handle(
   request: Request,
   env: Env,
-  providers: Provider[] = chain,
+  providers: Provider[] = chain(env),
 ): Promise<Response> {
   const start = Date.now();
   let result: Result;
