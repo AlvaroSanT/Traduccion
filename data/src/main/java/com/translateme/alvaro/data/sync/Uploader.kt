@@ -23,7 +23,7 @@ internal enum class UploadResult {
     RETRY,
 }
 
-/** Sube a Firestore lo que Room tiene marcado, sin leer nada antes. */
+/** Sube a Firestore lo que Room tiene marcado. Solo lee si se lo rechazan. */
 @Singleton
 internal class Uploader
     @Inject
@@ -31,6 +31,7 @@ internal class Uploader
         private val database: AppDatabase,
         private val authClient: AuthClient,
         private val remoteStore: RemoteStore,
+        private val merger: RemoteChangeMerger,
         private val idGenerator: IdGenerator,
         private val errorReporter: ErrorReporter,
         private val config: SyncConfig,
@@ -57,44 +58,105 @@ internal class Uploader
 
         private suspend fun uploadPending(userId: String) {
             val deviceId = database.syncState(userId, idGenerator).deviceId
-            database
-                .studyLanguageDao()
-                .getDirty(userId)
-                .chunked(config.batchSize)
-                .forEach { uploadLanguages(userId, deviceId, it) }
+            uploadLanguages(userId, deviceId)
             // La lista se pide una vez: si se repitiera hasta vaciarla, una palabra rechazada no la dejaría terminar.
-            database.wordDao().getPendingUploadIds(userId).chunked(config.batchSize).forEach { ids ->
-                uploadWords(userId, deviceId, pendingWords(userId, ids))
-            }
+            database
+                .wordDao()
+                .getPendingUploadIds(userId)
+                .chunked(config.batchSize)
+                .forEach { uploadWords(userId, deviceId, it) }
         }
 
         private suspend fun uploadLanguages(
             userId: String,
             deviceId: String,
-            languages: List<StudyLanguageEntity>,
-        ) = deliver(
-            languages,
-            send = { remoteStore.uploadLanguages(userId, deviceId, it) },
-            confirm = { sent ->
-                val dao = database.studyLanguageDao()
-                sent.forEach { dao.confirmUpload(userId, it.languageCode, it.updatedAt) }
-            },
-        )
+        ) = database.studyLanguageDao().getDirty(userId).chunked(config.batchSize).forEach { batch ->
+            if (sendLanguages(userId, deviceId, batch) != null) {
+                // Uno a uno, para que solo se quede el que falla.
+                batch.forEach { language -> sendLanguages(userId, deviceId, listOf(language))?.let { errorReporter.report(it) } }
+            }
+        }
 
+        /**
+         * Si las reglas rechazan el lote, otro dispositivo ha cambiado alguna palabra: se baja lo que falta, se
+         * combina y se repite. Si no basta, una a una. La que siga sin entrar queda pendiente y se informa.
+         */
         private suspend fun uploadWords(
             userId: String,
             deviceId: String,
-            words: List<WordUpload>,
-        ) = deliver(
-            words,
-            send = { remoteStore.uploadWords(userId, deviceId, it) },
-            confirm = { sent ->
-                sent.forEach { upload ->
-                    database.wordDao().confirmUpload(userId, upload.word.id, upload.revision)
-                    database.reviewLogDao().markSynced(upload.reviews.map { it.id })
-                }
+            ids: List<String>,
+        ) {
+            sendWords(userId, deviceId, ids) ?: return
+            reportingRejection { downloadChanges(userId) }
+            // Al combinar, un idioma puede haber quedado con fechas que Firestore no tiene.
+            uploadLanguages(userId, deviceId)
+            sendWords(userId, deviceId, ids) ?: return
+            ids.forEach { id ->
+                sendWords(userId, deviceId, listOf(id)) ?: return@forEach
+                reportingRejection { downloadWord(userId, id) }
+                sendWords(userId, deviceId, listOf(id))?.let { errorReporter.report(it) }
+            }
+        }
+
+        /** Combina en Room todo lo que han cambiado otros dispositivos, junto con su cursor. */
+        private suspend fun downloadChanges(userId: String) {
+            val state = database.syncState(userId, idGenerator)
+            val languages = answer { remoteStore.getLanguages(userId, state.deviceId, state.languagesCursor) }
+            val words = answer { remoteStore.getWords(userId, state.deviceId, state.wordsCursor) }
+            database.withWriteTransaction {
+                languages.forEach { merger.merge(userId, it.document) }
+                words.forEach { merger.merge(userId, it.document) }
+                languages.maxOfOrNull { it.syncedAt }?.let { database.syncStateDao().setLanguagesCursor(userId, it) }
+                words.maxOfOrNull { it.syncedAt }?.let { database.syncStateDao().setWordsCursor(userId, it) }
+            }
+        }
+
+        /** Como [downloadChanges], pero encuentra también lo que subió este dispositivo sin que le llegara la confirmación. */
+        private suspend fun downloadWord(
+            userId: String,
+            id: String,
+        ) {
+            val word = answer { remoteStore.getWord(userId, id) } ?: return
+            database.withWriteTransaction { merger.merge(userId, word) }
+        }
+
+        /** Sin poder leer no se combina, pero las demás palabras se siguen subiendo. */
+        private suspend fun reportingRejection(download: suspend () -> Unit) =
+            try {
+                download()
+            } catch (rejection: RequestRejectedException) {
+                errorReporter.report(rejection)
+            }
+
+        private suspend fun sendLanguages(
+            userId: String,
+            deviceId: String,
+            languages: List<StudyLanguageEntity>,
+        ) = send(
+            request = { remoteStore.uploadLanguages(userId, deviceId, languages) },
+            confirm = {
+                val dao = database.studyLanguageDao()
+                languages.forEach { dao.confirmUpload(userId, it.languageCode, it.updatedAt) }
             },
         )
+
+        private suspend fun sendWords(
+            userId: String,
+            deviceId: String,
+            ids: List<String>,
+        ): RequestRejectedException? {
+            val words = pendingWords(userId, ids)
+            if (words.isEmpty()) return null
+            return send(
+                request = { remoteStore.uploadWords(userId, deviceId, words) },
+                confirm = {
+                    words.forEach { upload ->
+                        database.wordDao().confirmUpload(userId, upload.word.id, upload.revision)
+                        database.reviewLogDao().markSynced(upload.reviews.map { it.id })
+                    }
+                },
+            )
+        }
 
         /** Las palabras tal como están ahora, con sus repasos: han podido cambiar mientras se subía otro lote. */
         private suspend fun pendingWords(
@@ -106,27 +168,27 @@ internal class Uploader
                 database.wordDao().getPendingUploads(userId, ids).map { WordUpload(it, reviews[it.id].orEmpty()) }
             }
 
-        /** Envía [items] y apunta en Room que se han subido. Si los rechazan, uno a uno, para que solo se quede el que falla. */
-        private suspend fun <T> deliver(
-            items: List<T>,
-            send: suspend (List<T>) -> Unit,
-            confirm: suspend (List<T>) -> Unit,
-        ) {
-            if (items.isEmpty()) return
+        /** Hace un envío y apunta en Room que se ha subido. Devuelve el rechazo, o `null` si se ha aceptado. */
+        private suspend fun send(
+            request: suspend () -> Unit,
+            confirm: suspend () -> Unit,
+        ): RequestRejectedException? {
             currentCoroutineContext().ensureActive()
-            try {
+            return try {
                 // Lo que ya ha salido hay que apuntarlo aunque el trabajo se cancele entretanto.
                 withContext(NonCancellable) {
-                    withTimeoutOrNull(config.responseTimeout) { send(items) } ?: throw RemoteUnavailableException()
-                    database.withWriteTransaction { confirm(items) }
+                    answer(request)
+                    database.withWriteTransaction { confirm() }
                 }
-            } catch (rejection: UploadRejectedException) {
-                if (items.size > 1) {
-                    items.forEach { deliver(listOf(it), send, confirm) }
-                } else {
-                    // Sigue pendiente. Combinarla con lo que haya en Firestore llega con US-92.
-                    errorReporter.report(rejection)
-                }
+                null
+            } catch (rejection: RequestRejectedException) {
+                rejection
             }
+        }
+
+        private suspend fun <T> answer(request: suspend () -> T): T {
+            // En una lista, para distinguir una respuesta `null` de que no haya respuesta.
+            val answer = withTimeoutOrNull(config.responseTimeout) { listOf(request()) }
+            return (answer ?: throw RemoteUnavailableException()).single()
         }
     }

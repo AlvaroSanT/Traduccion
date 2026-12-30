@@ -53,11 +53,13 @@ internal data class RemoteChanges<T>(
  * Lo que se usa de Firestore, para poder probar la sincronización sin llamarlo.
  *
  * Cada subida escribe todo o nada y vuelve cuando el servidor lo confirma. Si no, lanza
- * [UploadRejectedException] o [RemoteUnavailableException].
+ * [RequestRejectedException] o [RemoteUnavailableException].
  *
  * Los `observe` emiten lo que otros dispositivos han guardado después de `after`, en microsegundos,
  * y lo que vayan guardando. Nunca lo que ha guardado `deviceId`. Si se cortan de forma pasajera, fallan con
  * [RemoteUnavailableException].
+ *
+ * Los `get` responden una vez, siempre con lo que tiene el servidor, y fallan como las subidas.
  */
 internal interface RemoteStore {
     fun observeLanguages(
@@ -72,6 +74,26 @@ internal interface RemoteStore {
         after: Long?,
     ): Flow<RemoteChanges<RemoteWord>>
 
+    /** Lo mismo que entregaría ahora [observeLanguages]. */
+    suspend fun getLanguages(
+        userId: String,
+        deviceId: String,
+        after: Long?,
+    ): List<RemoteChange<RemoteLanguage>>
+
+    /** Lo mismo que entregaría ahora [observeWords]. */
+    suspend fun getWords(
+        userId: String,
+        deviceId: String,
+        after: Long?,
+    ): List<RemoteChange<RemoteWord>>
+
+    /** Una palabra, la haya guardado quien la haya guardado. `null` si no está. */
+    suspend fun getWord(
+        userId: String,
+        id: String,
+    ): RemoteWord?
+
     suspend fun uploadLanguages(
         userId: String,
         deviceId: String,
@@ -85,8 +107,8 @@ internal interface RemoteStore {
     )
 }
 
-/** El servidor no acepta los datos: enviarlos otra vez igual no sirve. */
-internal class UploadRejectedException(
+/** El servidor no acepta la petición: enviarla otra vez igual no sirve. */
+internal class RequestRejectedException(
     cause: Throwable? = null,
 ) : Exception(cause)
 
