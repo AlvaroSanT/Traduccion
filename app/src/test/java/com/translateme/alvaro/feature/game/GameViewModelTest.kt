@@ -22,6 +22,7 @@ import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -363,6 +364,150 @@ class GameViewModelTest {
             assertEquals(emptyList<ReviewLog>(), words.savedReviews)
         }
 
+    @Test
+    fun `la bandera abre el dialogo y Seguir jugando lo cierra, con la misma pregunta`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel()
+            val state = viewModel.playing
+
+            viewModel.onEvent(GameEvent.SurrenderClicked)
+            assertEquals(state.copy(isSurrenderDialogVisible = true), viewModel.uiState.value)
+
+            viewModel.onEvent(GameEvent.SurrenderDismissed)
+            assertEquals(state, viewModel.uiState.value)
+            assertEquals(emptyList<ReviewLog>(), words.savedReviews)
+        }
+
+    @Test
+    fun `al rendirse con 3 aciertos y 1 fallo el resumen lleva esas 4 palabras y se guardan una vez`() =
+        runTest {
+            givenWords(6)
+            var saves = 0
+            val viewModel = viewModel(repository(onSave = { saves++ }))
+            listOf(true, false, true, true).forEach { answerAndPass(viewModel, isCorrect = it) }
+
+            viewModel.surrender()
+            viewModel.onEvent(GameEvent.SurrenderConfirmed)
+
+            val summary = viewModel.finished.summary
+            assertEquals(listOf("término 1", "término 3", "término 4"), summary.correct.map { it.term })
+            assertEquals(listOf("término 2"), summary.failed.map { it.term })
+            assertEquals(false, summary.isVocabularyCompleted)
+            pass(10_000)
+            assertEquals(1, saves)
+            assertEquals(listOf("1", "2", "3", "4"), words.savedReviews.map { it.wordId })
+            assertEquals(listOf(Rating.GOOD, Rating.AGAIN, Rating.GOOD, Rating.GOOD), words.savedReviews.map { it.rating })
+        }
+
+    @Test
+    fun `al rendirse sin haber respondido nada el resumen esta vacio y no se guarda ningun repaso`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel()
+
+            viewModel.surrender()
+
+            assertEquals(GameSummaryUi(GameMode.SURVIVAL, persistentListOf(), persistentListOf(), false), viewModel.finished.summary)
+            assertEquals(false, viewModel.finished.saveFailed)
+            assertEquals(emptyList<ReviewLog>(), words.savedReviews)
+        }
+
+    @Test
+    fun `al rendirse con el resultado en pantalla, esa respuesta cuenta`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel()
+            viewModel.answer(viewModel.correctIndex)
+
+            viewModel.surrender()
+
+            assertEquals(listOf("término 1"), viewModel.finished.summary.correct.map { it.term })
+            assertEquals(1, words.savedReviews.size)
+        }
+
+    @Test
+    fun `el dialogo abierto durante el resultado sigue abierto en la siguiente pregunta`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel()
+            viewModel.answer(viewModel.correctIndex)
+            viewModel.onEvent(GameEvent.SurrenderClicked)
+
+            pass(FEEDBACK_MILLIS)
+
+            assertEquals(2, viewModel.playing.question.number)
+            assertEquals(true, viewModel.playing.isSurrenderDialogVisible)
+        }
+
+    @Test
+    fun `G16 con el dialogo abierto el tiempo corre, y al llegar a 0 se cierra y la partida termina por tiempo`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel(mode = GameMode.TIME_ATTACK)
+            val status = viewModel.playing.status
+            pass(5_000)
+            viewModel.onEvent(GameEvent.SurrenderClicked)
+            assertEquals(status, viewModel.playing.status)
+
+            pass(9_999)
+            assertEquals(true, viewModel.playing.isSurrenderDialogVisible)
+            pass(1)
+            assertEquals(false, viewModel.playing.isSurrenderDialogVisible)
+            assertEquals(null, checkNotNull(viewModel.playing.feedback).selectedIndex)
+            pass(FEEDBACK_MILLIS)
+
+            assertEquals(listOf("término 1"), viewModel.finished.summary.failed.map { it.term })
+            assertEquals(listOf(Rating.AGAIN), words.savedReviews.map { it.rating })
+        }
+
+    @Test
+    fun `si al confirmar ya se habia acabado el tiempo, la pregunta cuenta como fallo`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel(mode = GameMode.TIME_ATTACK)
+            viewModel.onEvent(GameEvent.SurrenderClicked)
+
+            // El tiempo ha pasado, pero su aviso todavía no ha llegado.
+            advanceTimeBy(15_000)
+            viewModel.onEvent(GameEvent.SurrenderConfirmed)
+
+            assertEquals(listOf("término 1"), viewModel.finished.summary.failed.map { it.term })
+        }
+
+    @Test
+    fun `cuando la partida ya se ha decidido, la bandera no abre el dialogo`() =
+        runTest {
+            givenWords(6)
+            val viewModel = viewModel()
+            repeat(2) { answerAndPass(viewModel, isCorrect = false) }
+            viewModel.answer(viewModel.correctIndex + 1)
+
+            viewModel.onEvent(GameEvent.SurrenderClicked)
+
+            assertEquals(false, viewModel.playing.isSurrenderDialogVisible)
+            pass(FEEDBACK_MILLIS)
+            assertEquals(3, viewModel.finished.summary.failed.size)
+        }
+
+    @Test
+    fun `mientras se guarda tras rendirse, el dialogo esta cerrado y no vuelve a abrirse`() =
+        runTest {
+            givenWords(5)
+            val disk = CompletableDeferred<Unit>()
+            val viewModel = viewModel(repository(onSave = { disk.await() }))
+            answerAndPass(viewModel, isCorrect = true)
+
+            viewModel.surrender()
+            assertEquals(false, viewModel.playing.isSurrenderDialogVisible)
+            viewModel.onEvent(GameEvent.SurrenderClicked)
+            assertEquals(false, viewModel.playing.isSurrenderDialogVisible)
+
+            disk.complete(Unit)
+            runCurrent()
+            assertEquals(1, viewModel.finished.summary.correct.size)
+        }
+
     private suspend fun givenWords(count: Int) =
         (1..count).forEach {
             // Las nuevas salen de la más antigua a la más reciente.
@@ -433,6 +578,11 @@ class GameViewModelTest {
         get() = playing.question.run { options.indexOf(term.replace("término", "traducción")) }
 
     private fun GameViewModel.answer(index: Int) = onEvent(GameEvent.OptionSelected(playing.question.number, index % 4))
+
+    private fun GameViewModel.surrender() {
+        onEvent(GameEvent.SurrenderClicked)
+        onEvent(GameEvent.SurrenderConfirmed)
+    }
 
     private fun TestScope.answerAndPass(
         viewModel: GameViewModel,

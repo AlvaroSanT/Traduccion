@@ -1,5 +1,7 @@
 package com.translateme.alvaro.feature.game
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.espresso.Espresso
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LightAppColors
@@ -65,6 +68,7 @@ class GameScreenTest {
 
     private val options = persistentListOf("puente", "rodeo", "esquina", "viaje")
     private val events = mutableListOf<GameEvent>()
+    private lateinit var backDispatcher: OnBackPressedDispatcher
     private var state by mutableStateOf<GameUiState>(playing())
 
     @Test
@@ -124,6 +128,47 @@ class GameScreenTest {
         compose.onNodeWithContentDescription("Rendirse").performClick()
 
         assertEquals(listOf(GameEvent.SurrenderClicked), events)
+    }
+
+    @Test
+    fun `atras pide rendirse, tambien con el resultado en pantalla`() {
+        show(playing())
+        pressBack()
+
+        state = playing(feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = CORRECT))
+        pressBack()
+
+        assertEquals(listOf(GameEvent.SurrenderClicked, GameEvent.SurrenderClicked), events)
+    }
+
+    @Test
+    fun `el dialogo pregunta si te rindes, con Seguir jugando arriba y Rendirse debajo`() {
+        show(playing().copy(isSurrenderDialogVisible = true))
+
+        compose.onNodeWithText("¿Te rindes?").assertIsDisplayed()
+        listOf("Seguir jugando", "Rendirse").forEach { compose.onNodeWithText(it).assertIsDisplayed().assertHeightIsAtLeast(48.dp) }
+        assertTrue(bounds("Seguir jugando").bottom <= bounds("Rendirse").top)
+
+        compose.onNodeWithText("Seguir jugando").performClick()
+        compose.onNodeWithText("Rendirse").performClick()
+
+        assertEquals(listOf(GameEvent.SurrenderDismissed, GameEvent.SurrenderConfirmed), events)
+    }
+
+    @Test
+    fun `atras con el dialogo abierto lo cierra y sigue la partida`() {
+        show(playing().copy(isSurrenderDialogVisible = true))
+
+        Espresso.pressBack()
+
+        assertEquals(listOf(GameEvent.SurrenderDismissed), events)
+    }
+
+    @Test
+    fun `sin haberlo pedido no hay dialogo`() {
+        show(playing())
+
+        compose.onNodeWithText("¿Te rindes?").assertDoesNotExist()
     }
 
     @Test
@@ -314,9 +359,15 @@ class GameScreenTest {
         feedback: FeedbackUi? = null,
     ) = GameUiState.Playing(QuestionUi(number, term, "de", options), status, score, feedback)
 
+    private fun pressBack() {
+        compose.runOnIdle { backDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
     private fun show(initial: GameUiState) {
         state = initial
         compose.setContent {
+            backDispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             AppTheme { ProvideAppLayout { GameScreen(state, { events += it }, onBackClick = {}, SnackbarHostState()) } }
         }
     }

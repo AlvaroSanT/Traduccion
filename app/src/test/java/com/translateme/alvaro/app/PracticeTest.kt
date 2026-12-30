@@ -141,6 +141,25 @@ class PracticeTest {
     }
 
     @Test
+    fun `al rendirse sin responder nada se ve el resumen vacio, y Volver va a Practica`() {
+        openPractice(*translations, sameTerm = false)
+        compose.onNodeWithText("Supervivencia").performClick()
+
+        Espresso.pressBack()
+        compose.onNodeWithText("Seguir jugando").performClick()
+        compose.onNodeWithText("¿Te rindes?").assertDoesNotExist()
+        compose.onNodeWithText("Término de uno").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Rendirse").performClick()
+        compose.onNodeWithText("Rendirse").performClick()
+
+        compose.onNodeWithText("0 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("0 fallos").assertIsDisplayed()
+        compose.onNodeWithText("Volver").performClick()
+        compose.onNodeWithText("Práctica").assertIsSelected()
+    }
+
+    @Test
     fun `Volver cierra el resumen y va a Practica`() {
         playWholeGame()
 

@@ -51,6 +51,7 @@ sealed interface GameUiState {
         val score: Int,
         /** No nulo: las opciones están bloqueadas. */
         val feedback: FeedbackUi? = null,
+        val isSurrenderDialogVisible: Boolean = false,
     ) : GameUiState
 
     /** El resumen. */
@@ -116,7 +117,12 @@ sealed interface GameEvent {
         val index: Int,
     ) : GameEvent
 
+    /** La bandera o atrás. */
     data object SurrenderClicked : GameEvent
+
+    data object SurrenderConfirmed : GameEvent
+
+    data object SurrenderDismissed : GameEvent
 
     data object PlayAgainClicked : GameEvent
 
@@ -153,7 +159,7 @@ class GameViewModel
                 is GameEvent.OptionSelected -> reduce(GameAction.Answered(event.questionNumber, event.index, moment()))
 
                 // Rendirse llega con US-85.
-                GameEvent.SurrenderClicked -> Unit
+                GameEvent.SurrenderClicked, GameEvent.SurrenderConfirmed, GameEvent.SurrenderDismissed -> Unit
 
                 GameEvent.PlayAgainClicked -> playAgain()
 
