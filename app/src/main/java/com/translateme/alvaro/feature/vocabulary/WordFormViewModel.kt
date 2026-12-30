@@ -172,13 +172,17 @@ class WordFormViewModel
         private val saving = MutableStateFlow(Saving())
         private val clearedCount = MutableStateFlow(0)
         private val suggestions = MutableStateFlow<SuggestionsUi>(SuggestionsUi.Idle)
+        private val automaticTerm = savedState.getStateFlow<String?>(AUTOMATIC_TERM, null)
         private var translating: Job? = null
 
         /** El término que se está traduciendo o el de las sugerencias que se ven. */
         private var requestedTerm: String? = null
 
         val uiState: StateFlow<WordFormUiState> =
-            combine(snapshotFlow { texts() }, partOfSpeech, isLoaded, saving, clearedCount, ::uiStateOf)
+            snapshotFlow { texts() }
+                // Con la misma traducción para otro término, los textos no cambian pero ya se puede guardar.
+                .combine(automaticTerm) { texts, _ -> texts }
+                .let { combine(it, partOfSpeech, isLoaded, saving, clearedCount, ::uiStateOf) }
                 .combine(suggestions) { state, suggestions -> state.copy(suggestions = suggestions) }
                 .stateIn(
                     viewModelScope,
@@ -278,7 +282,9 @@ class WordFormViewModel
             viewModelScope.launch { snapshotFlow { translationField.text.toString() }.collect { checkTranslationOrigin() } }
             // Tras la muerte del proceso, lo que se veía se pide otra vez.
             val restoredTerm = term()
-            if (WordRules.validate(restoredTerm) == null && !isTranslationManual()) translate(restoredTerm, keepsChoice = true)
+            if (WordRules.validate(restoredTerm) == null && !isTranslationManual()) {
+                translate(restoredTerm, keepsChoice = restoredTerm == automaticTerm.value)
+            }
             viewModelScope.launch { snapshotFlow { term() }.drop(1).collect(::onTermChanged) }
         }
 
@@ -376,7 +382,12 @@ class WordFormViewModel
                 savedState[PART_OF_SPEECH] = type
             }
             savedState[AUTOMATIC_PART_OF_SPEECH] = type
+            savedState[AUTOMATIC_TERM] = requestedTerm
         }
+
+        /** La puso una candidata de otro término y las de este aún no han llegado. */
+        private fun isTranslationOutdated(texts: Texts) =
+            texts.translation == savedState.get<String>(AUTOMATIC_TRANSLATION) && texts.term.trim() != automaticTerm.value
 
         /** Si el usuario ha cambiado la traducción pasa a ser manual, salvo que la haya vaciado: ahí no hay nada que respetar. */
         private fun checkTranslationOrigin() {
@@ -416,7 +427,7 @@ class WordFormViewModel
         }
 
         private fun save() {
-            if (saving.value.isActive) return
+            if (saving.value.isActive || isTranslationOutdated(texts())) return
             saving.value = Saving(isActive = true)
             viewModelScope.launch {
                 val (term, translation) = texts()
@@ -458,7 +469,8 @@ class WordFormViewModel
                 partOfSpeech = partOfSpeech,
                 termError = termProblem.toFieldError(),
                 translationError = translationProblem.toFieldError(),
-                canSave = isLoaded && isValid && hasChanges(texts, partOfSpeech) && !saving.isActive,
+                canSave =
+                    isLoaded && isValid && hasChanges(texts, partOfSpeech) && !saving.isActive && !isTranslationOutdated(texts),
                 saveFailed = saving.hasFailed,
                 dialog = saving.duplicate ?: WordFormDialog.DiscardChanges.takeIf { saving.afterDiscard != null },
                 clearedCount = clearedCount,
@@ -502,6 +514,9 @@ class WordFormViewModel
             // Lo último que puso una candidata. Sin traducción, la que hay es manual.
             const val AUTOMATIC_TRANSLATION = "automaticTranslation"
             const val AUTOMATIC_PART_OF_SPEECH = "automaticPartOfSpeech"
+
+            // El término de la candidata.
+            const val AUTOMATIC_TERM = "automaticTerm"
 
             // Cómo era la palabra al abrirla.
             const val ORIGINAL_TERM = "originalTerm"
