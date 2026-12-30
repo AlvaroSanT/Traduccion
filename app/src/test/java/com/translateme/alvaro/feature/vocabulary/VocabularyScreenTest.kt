@@ -48,6 +48,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
+import com.translateme.alvaro.IdleMainLooperRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
@@ -98,7 +99,10 @@ private const val SHORT = "es-rES-w891dp-h411dp-land-hdpi"
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
 class VocabularyScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val idleMainLooper = IdleMainLooperRule()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
 
     private val german = LanguageUi("de", "Alemán")
