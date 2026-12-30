@@ -4,6 +4,11 @@ import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.language.FakeModelRepository
+import com.translateme.alvaro.domain.language.ModelRepository
+import com.translateme.alvaro.domain.language.ModelStatus
+import com.translateme.alvaro.domain.language.ObserveActiveLanguage
+import com.translateme.alvaro.domain.language.ObserveModelStatus
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,6 +52,7 @@ class VocabularyViewModelTest {
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
     private val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
     private val vocabulary = FakeVocabularyRepository()
+    private val models = FakeModelRepository()
 
     @Test
     fun `hasta conocer las palabras esta cargando`() {
@@ -195,6 +202,42 @@ class VocabularyViewModelTest {
             assertEquals(listOf("1"), ids(collected(viewModel(failing))))
         }
 
+    @Test
+    fun `lleva el estado del modelo del idioma activo, y cambia solo`() =
+        runTest {
+            models.statuses.value =
+                mapOf(("de" to "es") to ModelStatus.DOWNLOADING, ("fr" to "es") to ModelStatus.WAITING_FOR_CONNECTION)
+            val viewModel = collected(viewModel())
+            assertEquals(ModelStatus.DOWNLOADING, viewModel.uiState.value.modelStatus)
+
+            models.statuses.update { it + (("de" to "es") to ModelStatus.READY) }
+            runCurrent()
+            assertEquals(ModelStatus.READY, viewModel.uiState.value.modelStatus)
+
+            languages.active.value = mapOf("guest" to "fr")
+            runCurrent()
+            assertEquals(ModelStatus.WAITING_FOR_CONNECTION, viewModel.uiState.value.modelStatus)
+        }
+
+    @Test
+    fun `si no se puede leer el estado del modelo las palabras se ven igual`() =
+        runTest {
+            vocabulary.addWord("guest", word("1"))
+            val failing =
+                object : ModelRepository by models {
+                    override fun observeStatus(
+                        from: String,
+                        to: String,
+                    ): Flow<ModelStatus?> = flow { throw IllegalStateException() }
+                }
+
+            val viewModel = collected(viewModel(models = failing))
+
+            assertEquals(listOf("1"), ids(viewModel))
+            assertNull(viewModel.uiState.value.modelStatus)
+            assertNull(viewModel.uiState.value.errorMessage)
+        }
+
     /** Emite [emissions] veces y falla. */
     private fun failingAfter(emissions: Int) =
         object : VocabularyRepository by vocabulary {
@@ -210,10 +253,13 @@ class VocabularyViewModelTest {
 
     private fun viewModel(
         repository: VocabularyRepository = vocabulary,
+        models: ModelRepository = this.models,
         srsConfig: SrsConfig = SrsConfig(),
         interfaceLanguage: String = "es",
     ) = VocabularyViewModel(
         ObserveVocabulary(accounts, languages, repository, FakeErrorReporter()),
+        ObserveActiveLanguage(accounts, languages, FakeErrorReporter()),
+        ObserveModelStatus(models, { Locale.forLanguageTag("es") }, FakeErrorReporter()),
         ObservePendingDeletionCount(accounts, repository, FakeErrorReporter()),
         DeleteWord(accounts, repository, Clock.systemUTC(), FakeErrorReporter()),
         UndoDeletions(accounts, repository, FakeErrorReporter()),

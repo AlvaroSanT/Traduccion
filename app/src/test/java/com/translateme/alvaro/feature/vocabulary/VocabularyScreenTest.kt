@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -41,6 +43,10 @@ import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.language.FakeModelRepository
+import com.translateme.alvaro.domain.language.ModelStatus
+import com.translateme.alvaro.domain.language.ObserveActiveLanguage
+import com.translateme.alvaro.domain.language.ObserveModelStatus
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
@@ -419,6 +425,19 @@ class VocabularyScreenTest {
     }
 
     @Test
+    fun `solo mientras se descarga, el boton de idioma lo indica, y se puede hacer de todo`() {
+        state = state.copy(modelStatus = ModelStatus.DOWNLOADING)
+        show()
+        compose.onNode(hasText("Alemán") and hasStateDescription("Descargando…")).assertHasClickAction()
+        compose.onNodeWithText("Añadir").assertHasClickAction()
+
+        listOf(null, ModelStatus.READY, ModelStatus.WAITING_FOR_CONNECTION, ModelStatus.FAILED).forEach {
+            state = state.copy(modelStatus = it)
+            compose.onNode(hasStateDescription("Descargando…")).assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun `TalkBack anuncia el destino`() {
         show()
 
@@ -433,6 +452,8 @@ class VocabularyScreenTest {
         val viewModel =
             VocabularyViewModel(
                 ObserveVocabulary(accounts, languages, vocabulary, FakeErrorReporter()),
+                ObserveActiveLanguage(accounts, languages, FakeErrorReporter()),
+                ObserveModelStatus(FakeModelRepository(), { Locale.forLanguageTag("es") }, FakeErrorReporter()),
                 ObservePendingDeletionCount(accounts, vocabulary, FakeErrorReporter()),
                 DeleteWord(accounts, vocabulary, Clock.systemUTC(), FakeErrorReporter()),
                 UndoDeletions(accounts, vocabulary, FakeErrorReporter()),

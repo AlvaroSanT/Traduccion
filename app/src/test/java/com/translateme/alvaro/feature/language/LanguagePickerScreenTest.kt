@@ -12,8 +12,10 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -26,7 +28,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
@@ -232,6 +236,39 @@ class LanguagePickerScreenTest {
         assertTrue(back.right <= title.left && title.right <= search.left)
         assertTrue(maxOf(back.top, title.top, search.top) < minOf(back.bottom, title.bottom, search.bottom))
         compose.onNodeWithText("Alemán").assertIsDisplayed()
+    }
+
+    @Test
+    fun `cada fila dice como va su descarga, y si ya esta no dice nada`() {
+        showWithStatuses(ModelStatus.DOWNLOADING, ModelStatus.WAITING_FOR_CONNECTION, ModelStatus.READY)
+
+        compose.onNode(hasText("Idioma A") and hasText("Descargando…")).assertIsDisplayed()
+        compose.onNode(hasText("Idioma B") and hasText("Se descargará cuando haya conexión")).assertIsDisplayed()
+        compose.onNodeWithText("Idioma C").assertTextEquals("Idioma C", "3 palabras")
+        compose.onNodeWithText("Reintentar").assertDoesNotExist()
+    }
+
+    @Test
+    fun `una descarga fallida lo dice y se puede reintentar sin elegir el idioma`() {
+        showWithStatuses(ModelStatus.FAILED)
+
+        compose.onNode(hasText("Idioma A") and hasText("No se ha podido descargar")).assertIsDisplayed()
+        compose.onNodeWithText("Reintentar").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf<LanguagePickerEvent>(LanguagePickerEvent.RetryDownloadClicked("A")), events)
+
+        events.clear()
+        compose.onNodeWithText("Idioma A").performTouchInput { click(centerLeft) }
+        assertEquals(listOf<LanguagePickerEvent>(LanguagePickerEvent.LanguageSelected("A")), events)
+    }
+
+    private fun showWithStatuses(vararg statuses: ModelStatus) {
+        val mine =
+            statuses.mapIndexed { index, status ->
+                val code = "${'A' + index}"
+                StudyLanguageUi(LanguageUi(code, "Idioma $code"), wordCount = 3, isActive = index == 0, modelStatus = status)
+            }
+        state = changing.copy(myLanguages = mine.toImmutableList())
+        show()
     }
 
     private val changing =
