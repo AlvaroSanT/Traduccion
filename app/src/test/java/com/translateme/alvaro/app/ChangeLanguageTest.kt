@@ -21,6 +21,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
+import com.translateme.alvaro.IdleMainLooperRule
 import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.ui.theme.AppTheme
@@ -39,7 +40,10 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-mdpi")
 class ChangeLanguageTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val idleMainLooper = IdleMainLooperRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val vocabulary = Vocabulary()

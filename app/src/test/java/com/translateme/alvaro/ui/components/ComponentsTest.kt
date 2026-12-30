@@ -191,10 +191,12 @@ class ComponentsTest {
         var isDownloading by mutableStateOf(true)
         show { LanguageButton(LanguageUi("de", "Alemán"), onClick = { events += "Alemán" }, isDownloading = isDownloading) }
 
-        val downloading =
-            hasStateDescription("Descargando…") and hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
-        compose.onNode(hasText("Alemán") and downloading).performClick()
+        val downloading = hasText("Alemán") and hasStateDescription("Descargando…")
+        compose.onNode(downloading).performClick()
         assertEquals(listOf("Alemán"), events)
+
+        // El indicador no es otro elemento más para TalkBack: el botón ya lo dice.
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertDoesNotExist()
 
         isDownloading = false
         compose.onNode(downloading).assertDoesNotExist()

@@ -1,9 +1,7 @@
 package com.translateme.alvaro.data.language
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
-import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
@@ -13,11 +11,11 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
-import com.google.common.util.concurrent.Futures
 import com.google.mlkit.common.MlKitException
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.ModelStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -27,12 +25,13 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import kotlin.time.Duration.Companion.seconds
 
 /** El repositorio y su trabajo, con WorkManager de verdad. La red llega cuando lo dice cada test. */
 @RunWith(RobolectricTestRunner::class)
 class ModelDownloadTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context: Context = RuntimeEnvironment.getApplication()
     private val client = FakeModelClient()
     private val reporter = FakeErrorReporter()
     private val workerFactory =
@@ -150,30 +149,28 @@ class ModelDownloadTest {
     fun `un fallo desconocido se informa y tambien se reintenta`() =
         runBlocking {
             client.onDownload = { throw IllegalStateException() }
+            val worker =
+                TestListenableWorkerBuilder<ModelDownloadWorker>(context, modelPair("de", "es"))
+                    .setWorkerFactory(workerFactory)
+                    .build()
 
-            assertEquals(ListenableWorker.Result.retry(), worker(mutableListOf()).startWork().get())
+            assertEquals(ListenableWorker.Result.retry(), worker.startWork().get())
 
             assertEquals(1, reporter.reported.size)
         }
 
-    /** Si no, al pararse por quedarse sin red parecería que ha vuelto a fallar. */
     @Test
-    fun `al volver a intentarlo se olvida el fallo anterior`() =
+    fun `quedarse sin red a medias no es un fallo, vuelve a esperar conexion`() =
         runBlocking {
-            val progress = mutableListOf<Data>()
+            client.onDownload = { awaitCancellation() }
+            repository.downloadMissing("de", "es")
+            connect("de", "es")
+            awaitStatus("de", "es", ModelStatus.DOWNLOADING)
 
-            assertEquals(ListenableWorker.Result.success(), worker(progress).startWork().get())
+            testDriver().stopRunningWorkWithReason(work("de", "es").id, WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY)
 
-            assertEquals(listOf(Data.EMPTY), progress)
+            awaitStatus("de", "es", ModelStatus.WAITING_FOR_CONNECTION)
         }
-
-    private fun worker(progress: MutableList<Data>) =
-        TestListenableWorkerBuilder<ModelDownloadWorker>(context, modelPair("de", "es"))
-            .setWorkerFactory(workerFactory)
-            .setProgressUpdater { _, _, data ->
-                progress += data
-                Futures.immediateFuture(null)
-            }.build()
 
     private suspend fun awaitStatus(
         from: String,
@@ -186,7 +183,9 @@ class ModelDownloadTest {
     private suspend fun connect(
         from: String,
         to: String,
-    ) = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context)).setAllConstraintsMet(work(from, to).id)
+    ) = testDriver().setAllConstraintsMet(work(from, to).id)
+
+    private fun testDriver() = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
 
     private suspend fun work(
         from: String,

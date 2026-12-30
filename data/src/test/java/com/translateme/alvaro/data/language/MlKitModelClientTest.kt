@@ -1,5 +1,6 @@
 package com.translateme.alvaro.data.language
 
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.translateme.alvaro.domain.language.GetAvailableLanguages
@@ -9,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.Locale
 
 /** Lo que se da por hecho de ML Kit, con su biblioteca de verdad. */
@@ -24,6 +26,8 @@ class MlKitModelClientTest {
     @Test
     fun `el ingles no necesita descarga`() =
         runTest {
+            // En la app lo hace al arrancar su ContentProvider.
+            MlKit.initialize(RuntimeEnvironment.getApplication())
             val client = MlKitModelClient(RemoteModelManager.getInstance())
 
             assertTrue(client.isDownloaded("en"))

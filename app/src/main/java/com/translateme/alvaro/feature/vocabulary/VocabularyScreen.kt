@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.ui.components.AddButton
@@ -145,7 +146,12 @@ fun VocabularyScreen(
             Modifier
                 .semantics { paneTitle = name }
                 .then(if (hidesBar) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier),
-        topBar = { if (state.language != null) VocabularyTopBar(state.language, onLanguageClick, barState.takeIf { hidesBar }) },
+        topBar = {
+            if (state.language != null) {
+                val isDownloading = state.modelStatus == ModelStatus.DOWNLOADING
+                VocabularyTopBar(state.language, isDownloading, onLanguageClick, barState.takeIf { hidesBar })
+            }
+        },
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (state.content != VocabularyContent.Loading) AddButton(stringResource(R.string.vocabulary_add), onAddClick)
@@ -216,6 +222,7 @@ private fun DeletionSnackbar(
 @Composable
 private fun VocabularyTopBar(
     language: LanguageUi,
+    isDownloading: Boolean,
     onLanguageClick: () -> Unit,
     hidingState: TopAppBarState?,
 ) = Surface(Modifier.fillMaxWidth()) {
@@ -238,7 +245,7 @@ private fun VocabularyTopBar(
                 .padding(start = margin, top = LanguageButtonTopMargin, end = margin, bottom = LocalAppSpacing.current.s)
                 .contentWidth(),
         ) {
-            LanguageButton(language, onLanguageClick)
+            LanguageButton(language, onLanguageClick, isDownloading = isDownloading)
         }
     }
 }
