@@ -2,14 +2,20 @@ package com.translateme.alvaro.app
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.createSavedStateHandle
@@ -134,6 +140,67 @@ class ChangeLanguageTest {
         compose.onNodeWithText("Editar palabra").assertDoesNotExist()
         compose.onNodeWithText("mot 29, palabra, Nueva").assertIsDisplayed()
     }
+
+    @Test
+    fun `al abrir la seleccion, Vocabulario no se mueve y la barra se queda debajo hasta que la tapa`() = assertPickerCoversNavigation()
+
+    @Test
+    @Config(qualifiers = "es-rES-w891dp-h411dp-land-mdpi")
+    fun `al abrir la seleccion, Vocabulario no se mueve y el rail se queda debajo hasta que lo tapa`() = assertPickerCoversNavigation()
+
+    @Test
+    fun `al volver, Vocabulario ya esta en su sitio y la barra debajo de la seleccion`() {
+        val add = addButtonBounds()
+        openPicker()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Atrás").performClick()
+        advanceToHalfTransition()
+
+        assertPickerFillsWindow()
+        compose.onNodeWithText("Práctica").assertExists()
+        assertEquals(add, addButtonBounds())
+    }
+
+    @Test
+    fun `mientras se abre la seleccion, la barra no cambia de destino`() {
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Alemán").performClick()
+        advanceToHalfTransition()
+
+        compose.onNodeWithText("Práctica").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Tus idiomas").assertIsDisplayed()
+    }
+
+    private fun assertPickerCoversNavigation() {
+        val add = addButtonBounds()
+        val navigation = compose.onNodeWithText("Práctica").getUnclippedBoundsInRoot()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Alemán").performClick()
+        advanceToHalfTransition()
+
+        assertEquals(add, addButtonBounds())
+        assertEquals(navigation, compose.onNodeWithText("Práctica").getUnclippedBoundsInRoot())
+        assertPickerFillsWindow()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Práctica").assertDoesNotExist()
+    }
+
+    private fun assertPickerFillsWindow() {
+        val picker = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Idioma"))
+        assertEquals(compose.onRoot().getUnclippedBoundsInRoot(), picker.getUnclippedBoundsInRoot())
+    }
+
+    private fun addButtonBounds() = compose.onNodeWithText("Añadir").getUnclippedBoundsInRoot()
+
+    /** La transición entre pantallas dura 700 ms. */
+    private fun advanceToHalfTransition() = compose.mainClock.advanceTimeBy(350)
 
     private fun openPicker() = choose("Alemán")
 
