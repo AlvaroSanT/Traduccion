@@ -431,22 +431,26 @@ class WordFormViewModelTest {
     fun `al editar, cambiar un campo o el tipo hace que pregunte, y volver a dejarlo igual no`() =
         runTest {
             val viewModel = collected(editing())
-            val toggle = { viewModel.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN)) }
-            val changes =
-                listOf<Pair<() -> Unit, () -> Unit>>(
-                    { write(viewModel.termField, "") } to { write(viewModel.termField, "Umweg") },
-                    { write(viewModel.translationField, "desvío") } to { write(viewModel.translationField, "rodeo") },
-                    toggle to toggle,
-                )
+            val toggle = WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN)
 
-            changes.forEach { (change, restore) ->
-                change()
+            fun assertAsks(change: String) {
                 viewModel.onEvent(WordFormEvent.CloseRequested)
                 runCurrent()
-                assertEquals(WordFormDialog.DiscardChanges, viewModel.uiState.value.dialog)
+                assertEquals(change, WordFormDialog.DiscardChanges, viewModel.uiState.value.dialog)
                 viewModel.onEvent(WordFormEvent.DialogDismissed)
-                restore()
             }
+
+            write(viewModel.termField, "")
+            assertAsks("término")
+            write(viewModel.termField, "Umweg")
+
+            write(viewModel.translationField, "desvío")
+            assertAsks("traducción")
+            write(viewModel.translationField, "rodeo")
+
+            viewModel.onEvent(toggle)
+            assertAsks("tipo")
+            viewModel.onEvent(toggle)
 
             viewModel.onEvent(WordFormEvent.CloseRequested)
             runCurrent()
@@ -476,6 +480,7 @@ class WordFormViewModelTest {
             runCurrent()
             assertEquals(WordFormDialog.DiscardChanges, viewModel.uiState.value.dialog)
             viewModel.onEvent(WordFormEvent.DiscardConfirmed)
+            Snapshot.sendApplyNotifications()
             runCurrent()
 
             assertEquals(WordFormUiState(clearedCount = 1), viewModel.uiState.value)

@@ -244,8 +244,10 @@ class DiscardChangesTest {
         compose.waitForIdle()
     }
 
+    /** El último diálogo creado puede ser el de descartar, ya cerrado. */
     private fun sheetBack() {
-        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        val sheet = ShadowDialog.getShownDialogs().last { it.isShowing } as ComponentDialog
+        compose.runOnUiThread { sheet.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
     }
 

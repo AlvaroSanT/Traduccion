@@ -180,8 +180,10 @@ internal fun mainEntry(
             NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + sheet) {
                 WordFormRoute(
                     viewModel = wordFormViewModel(key.wordId),
+                    requests = backStacks.wordFormRequests,
                     onClose = backStacks::closeWordForm,
                     onOpenWord = backStacks::replaceWordForm,
+                    onLeave = backStacks::leaveWordForm,
                     onWordDeleted = { userMessages.send(UserMessage.WordDeleted) },
                 )
             }

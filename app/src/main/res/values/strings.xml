@@ -44,6 +44,10 @@
     <!-- La palabra que ya estaba: término y traducción. -->
     <string name="word_form_duplicate_word">“%1$s” → “%2$s”</string>
     <string name="word_form_duplicate_edit">Edit</string>
+    <string name="word_form_discard_word">Discard this word?</string>
+    <string name="word_form_discard_changes">Discard your changes?</string>
+    <string name="word_form_discard">Discard</string>
+    <string name="word_form_keep_editing">Keep editing</string>
 
     <string name="mastery_new">New</string>
     <string name="mastery_learning">Learning</string>

@@ -14,6 +14,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
 import com.translateme.alvaro.domain.game.GameMode
+import com.translateme.alvaro.feature.vocabulary.WordFormEvent
+import com.translateme.alvaro.feature.vocabulary.WordFormRequests
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
 import com.translateme.alvaro.ui.navigation.topLevelKeys
@@ -27,6 +29,9 @@ class MainBackStacks(
     var selected: TopLevelKey by selectedState
         private set
 
+    /** El formulario abierto decide si se puede cerrar: con cambios sin guardar, antes pregunta. */
+    val wordFormRequests = WordFormRequests()
+
     val visibleKey: NavKey
         get() = selectedStack.last()
 
@@ -39,7 +44,12 @@ class MainBackStacks(
 
     /** Conserva la pila que se deja, salvo el formulario de palabra, que se cierra. */
     fun select(destination: TopLevelKey) {
-        if (destination == selected) return
+        if (destination == selected || asksWordForm(WordFormEvent.LeaveRequested(destination))) return
+        leaveWordForm(destination)
+    }
+
+    /** Cambia de destino sin preguntar al formulario. */
+    fun leaveWordForm(destination: TopLevelKey) {
         closeWordForm()
         selected = destination
     }
@@ -48,13 +58,14 @@ class MainBackStacks(
         selectedStack.add(key)
     }
 
-    /** Si ya hay un formulario abierto, no abre otro encima. */
+    /** Si ya hay un formulario abierto, no abre otro encima: se lo pide a él. */
     fun openWordForm() {
-        if (visibleKey !is WordFormKey) open(WordFormKey())
+        if (visibleKey !is WordFormKey) open(WordFormKey()) else asksWordForm(WordFormEvent.OpenOtherRequested(null))
     }
 
     /** Abre el formulario de una palabra. Si ya hay uno abierto, lo sustituye. */
     fun openWord(wordId: String) {
+        if (asksWordForm(WordFormEvent.OpenOtherRequested(wordId))) return
         if (visibleKey is WordFormKey) replaceWordForm(wordId) else open(WordFormKey(wordId))
     }
 
@@ -75,8 +86,8 @@ class MainBackStacks(
         if (visibleKey is GameKey) removeLast()
     }
 
-    /** Cambia el formulario abierto por el de otra palabra. Si ya no hay ninguno abierto, no hace nada. */
-    fun replaceWordForm(wordId: String) {
+    /** Cambia el formulario abierto por el de otra palabra, o por uno vacío. Si ya no hay ninguno abierto, no hace nada. */
+    fun replaceWordForm(wordId: String?) {
         if (visibleKey is WordFormKey) selectedStack[selectedStack.lastIndex] = WordFormKey(wordId)
     }
 
@@ -92,8 +103,12 @@ class MainBackStacks(
 
     /** En la raíz de Vocabulario no hace nada: ahí el sistema cierra la app. */
     fun goBack() {
+        if (asksWordForm(WordFormEvent.CloseRequested)) return
         if (selectedStack.size > 1) removeLast() else selected = VocabularyKey
     }
+
+    /** Devuelve `false` si no hay ningún formulario a la vista que lo atienda. */
+    private fun asksWordForm(event: WordFormEvent) = visibleKey is WordFormKey && wordFormRequests.send(event)
 
     private fun removeLast() {
         selectedStack.removeAt(selectedStack.lastIndex)
