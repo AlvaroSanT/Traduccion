@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppColors
@@ -50,6 +51,7 @@ val TimeBarHeight = 12.dp
 
 private val HeartSize = 28.dp
 private const val LIFE_LOST_MILLIS = 300
+private const val LIFE_LOST_SCALE = 1.3f
 private val OptionIconSize = 24.dp
 private const val OPTION_MAX_LINES = 2
 private const val OPTION_COLOR_MILLIS = 150
@@ -89,7 +91,7 @@ fun GameTopBar(
     }
 }
 
-/** Las vidas que quedan, rellenas, y las perdidas, solo con su contorno. */
+/** Las vidas que quedan. Las perdidas dejan su hueco vacío, para que las demás no se muevan. */
 @Composable
 fun LivesIndicator(
     remaining: Int,
@@ -105,30 +107,22 @@ fun LivesIndicator(
     }
 }
 
-/** Al perderse, el relleno se encoge y deja ver el contorno. */
+/** Al perderse, crece y se desvanece. */
 @Composable
 private fun Heart(isLeft: Boolean) {
-    val colors = LocalAppColors.current
-    val filled by animateFloatAsState(if (isLeft) 1f else 0f, tween(LIFE_LOST_MILLIS))
-    Box {
-        Icon(
-            painter = painterResource(R.drawable.ic_favorite),
-            contentDescription = null,
-            // Con el corazón entero no se dibuja: asomaría por el borde.
-            modifier = Modifier.size(HeartSize).graphicsLayer { alpha = if (filled < 1f) 1f else 0f },
-            tint = colors.gameInactive,
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_favorite_filled),
-            contentDescription = null,
-            modifier =
-                Modifier.size(HeartSize).graphicsLayer {
-                    scaleX = filled
-                    scaleY = filled
-                },
-            tint = colors.gameAccent,
-        )
-    }
+    val lost by animateFloatAsState(if (isLeft) 0f else 1f, tween(LIFE_LOST_MILLIS))
+    Icon(
+        painter = painterResource(R.drawable.ic_favorite_filled),
+        contentDescription = null,
+        modifier =
+            Modifier.size(HeartSize).graphicsLayer {
+                val scale = lerp(1f, LIFE_LOST_SCALE, lost)
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - lost
+            },
+        tint = LocalAppColors.current.onGameSurface,
+    )
 }
 
 /** El tiempo que queda, de 0 a 1. Es una función para que, en cada fotograma, solo se vuelva a dibujar. */
