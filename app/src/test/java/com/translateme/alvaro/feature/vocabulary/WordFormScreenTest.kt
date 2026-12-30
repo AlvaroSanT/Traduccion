@@ -11,9 +11,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,20 +28,25 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.translateme.alvaro.domain.translation.TranslationCandidate
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,6 +56,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val TOO_LONG = "Máximo 30 caracteres"
+private val CANDIDATES =
+    SuggestionsUi.Candidates(
+        persistentListOf(TranslationCandidate("rodeo", PartOfSpeech.NOUN), TranslationCandidate("desvío", PartOfSpeech.NOUN)),
+        selectedIndex = 0,
+    )
 private const val SHORT = "es-rES-w891dp-h411dp-land-hdpi"
 
 @RunWith(RobolectricTestRunner::class)
@@ -94,6 +106,77 @@ class WordFormScreenTest {
         field("Término").performImeAction()
 
         field("Traducción").assertIsFocused()
+    }
+
+    @Test
+    fun `Hecho en el termino traduce ya, pero al editar el teclado sigue diciendo Siguiente`() {
+        show()
+        field("Término").assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done)).performImeAction()
+        assertEquals(listOf<WordFormEvent>(WordFormEvent.TermImeDone), events)
+
+        state = WordFormUiState(isEditing = true)
+        field("Término").assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Next)).performImeAction()
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun `mientras traduce hay una barra de progreso entre la traduccion y el tipo, y al vaciar se repliega`() {
+        state = WordFormUiState(suggestions = SuggestionsUi.Loading)
+        show()
+
+        val bar = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val text = compose.onNodeWithText("Traduciendo…").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bar.top >= field("Traducción").getUnclippedBoundsInRoot().bottom)
+        assertTrue(text.bottom <= compose.onNodeWithText("Tipo (opcional)").getUnclippedBoundsInRoot().top)
+
+        state = WordFormUiState()
+        compose.onNodeWithText("Traduciendo…").assertDoesNotExist()
+        val gap =
+            compose.onNodeWithText("Tipo (opcional)").getUnclippedBoundsInRoot().top - field("Traducción").getUnclippedBoundsInRoot().bottom
+        assertEquals(12f, gap.value, 1f)
+    }
+
+    @Test
+    fun `la zona de sugerencias se abre con una animacion`() {
+        show()
+        compose.waitForIdle()
+        val closed = typeTop()
+        compose.mainClock.autoAdvance = false
+
+        state = WordFormUiState(suggestions = SuggestionsUi.Loading)
+        compose.mainClock.advanceTimeBy(100)
+        val halfway = typeTop()
+        compose.mainClock.advanceTimeBy(2_000)
+
+        assertTrue("$closed $halfway ${typeTop()}", closed < halfway && halfway < typeTop())
+    }
+
+    @Test
+    fun `las candidatas no enseñan el tipo, la elegida va marcada, y tocar otra avisa`() {
+        state = WordFormUiState(partOfSpeech = PartOfSpeech.NOUN, suggestions = CANDIDATES)
+        show()
+
+        compose
+            .onNodeWithText("rodeo")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertTouchHeightIsEqualTo(48.dp)
+        compose.onNodeWithText("Sustantivo").assertIsSelected()
+        compose.onAllNodesWithText("Sustantivo", substring = true).assertCountEquals(1)
+        compose.onNodeWithText("desvío").assertIsNotSelected().performClick()
+
+        assertEquals(listOf<WordFormEvent>(WordFormEvent.CandidateSelected(1)), events)
+    }
+
+    @Test
+    fun `TalkBack lee cuantas traducciones hay o que no hay ninguna`() {
+        state = WordFormUiState(suggestions = CANDIDATES)
+        show()
+        val isLive = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        compose.onNodeWithContentDescription("2 traducciones").assert(isLive)
+
+        state = WordFormUiState(suggestions = SuggestionsUi.NotFound)
+        compose.onNodeWithText("No hemos encontrado ninguna traducción").assertIsDisplayed().assert(isLive)
     }
 
     @Test
@@ -243,6 +326,8 @@ class WordFormScreenTest {
         }
         assertTrue(field("Traducción").getUnclippedBoundsInRoot().top >= fields.bottom)
     }
+
+    private fun typeTop() = compose.onNodeWithText("Tipo (opcional)").getUnclippedBoundsInRoot().top
 
     private fun field(label: String) = compose.onNode(hasSetTextAction() and hasText(label)).assertTextContains(label)
 

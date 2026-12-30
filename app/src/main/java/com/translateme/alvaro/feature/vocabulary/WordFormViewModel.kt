@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
 import androidx.lifecycle.viewmodel.compose.saveable
 import com.translateme.alvaro.domain.common.WriteResult
+import com.translateme.alvaro.domain.translation.TranslateWord
+import com.translateme.alvaro.domain.translation.TranslationCandidate
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.AddWordResult
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
@@ -25,6 +27,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +41,7 @@ private const val STOP_TIMEOUT_MILLIS = 5_000L
 data class WordFormUiState(
     val isEditing: Boolean = false,
     val partOfSpeech: PartOfSpeech? = null,
+    val suggestions: SuggestionsUi = SuggestionsUi.Idle,
     val termError: FieldError? = null,
     val translationError: FieldError? = null,
     val canSave: Boolean = false,
@@ -49,6 +53,22 @@ data class WordFormUiState(
     /** La `Route` lo cumple y lo confirma con [WordFormEvent.ResultConsumed]. */
     val result: WordFormResult? = null,
 )
+
+/** Lo que se ve debajo de Traducción. */
+sealed interface SuggestionsUi {
+    /** No ocupa espacio. */
+    data object Idle : SuggestionsUi
+
+    data object Loading : SuggestionsUi
+
+    data class Candidates(
+        val items: ImmutableList<TranslationCandidate>,
+        /** `null` si la traducción es manual. */
+        val selectedIndex: Int?,
+    ) : SuggestionsUi
+
+    data object NotFound : SuggestionsUi
+}
 
 enum class FieldError { TOO_LONG }
 
@@ -82,6 +102,13 @@ sealed interface WordFormResult {
 }
 
 sealed interface WordFormEvent {
+    /** "Hecho" en el teclado del término: traduce sin esperar. */
+    data object TermImeDone : WordFormEvent
+
+    data class CandidateSelected(
+        val index: Int,
+    ) : WordFormEvent
+
     data class PartOfSpeechToggled(
         val value: PartOfSpeech,
     ) : WordFormEvent
@@ -127,6 +154,7 @@ class WordFormViewModel
         private val updateWord: UpdateWord,
         private val getWord: GetWord,
         private val deleteWord: DeleteWord,
+        private val translateWord: TranslateWord,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {
         val termField = savedState.saveable("term", saver = TextFieldState.Saver, init = ::TextFieldState)
@@ -156,6 +184,12 @@ class WordFormViewModel
 
         fun onEvent(event: WordFormEvent) =
             when (event) {
+                WordFormEvent.TermImeDone -> {
+                }
+
+                is WordFormEvent.CandidateSelected -> {
+                }
+
                 is WordFormEvent.PartOfSpeechToggled -> {
                     savedState[PART_OF_SPEECH] = event.value.takeIf { it != partOfSpeech.value }
                 }

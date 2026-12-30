@@ -45,6 +45,14 @@
     <string name="word_form_edit">Editar palabra</string>
     <string name="word_form_term">Término</string>
     <string name="word_form_translation">Traducción</string>
+    <string name="word_form_translating">Traduciendo…</string>
+    <string name="word_form_no_translation">No hemos encontrado ninguna traducción</string>
+    <!-- TalkBack lo lee al llegar las traducciones. -->
+    <plurals name="word_form_translations">
+        <item quantity="one">%1$d traducción</item>
+        <item quantity="many">%1$d de traducciones</item>
+        <item quantity="other">%1$d traducciones</item>
+    </plurals>
     <string name="word_form_part_of_speech">Tipo (opcional)</string>
     <plurals name="word_form_too_long">
         <item quantity="one">Máximo %1$d carácter</item>
