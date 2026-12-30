@@ -689,11 +689,21 @@ class GameViewModelTest {
     fun `si el proceso muere en el resumen sin haber podido guardar, se ha interrumpido`() =
         runTest {
             givenWords(4)
+            val savedState = SavedStateHandle()
+            val viewModel = viewModel(repository(onSave = { throw IllegalStateException() }), savedState = savedState)
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+
+            assertEquals(GameUiState.Aborted(AbortReason.INTERRUPTED), viewModelAfterDeath(savedState).uiState.value)
+        }
+
+    @Test
+    fun `si el proceso muere en el resumen tras guardar al reintentar, se cierra sin aviso`() =
+        runTest {
+            givenWords(4)
             var isBroken = true
             val savedState = SavedStateHandle()
             val viewModel = viewModel(repository(onSave = { check(!isBroken) }), savedState = savedState)
             repeat(4) { answerAndPass(viewModel, isCorrect = true) }
-            assertEquals(GameUiState.Aborted(AbortReason.INTERRUPTED), viewModelAfterDeath(savedState).uiState.value)
 
             isBroken = false
             viewModel.onEvent(GameEvent.RetrySaveClicked)

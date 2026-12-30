@@ -143,6 +143,9 @@ sealed interface GameEvent {
     data object ReturnedToForeground : GameEvent
 }
 
+/** `true` con una partida sin guardar y `false` cuando ya se ha guardado. Falta hasta la primera pregunta. */
+private const val HAS_UNSAVED_GAME = "hasUnsavedGame"
+
 @HiltViewModel(assistedFactory = GameViewModel.Factory::class)
 class GameViewModel
     @AssistedInject
@@ -170,7 +173,16 @@ class GameViewModel
         private val clockChecks = Channel<Unit>(Channel.CONFLATED)
 
         /** Sigue en marcha durante el resumen. */
-        private var gameJob = launchGame()
+        private var gameJob: Job? = null
+
+        init {
+            // Solo está puesto si el sistema ha matado el proceso: la partida no se recupera.
+            when (savedState.get<Boolean>(HAS_UNSAVED_GAME)) {
+                null -> gameJob = launchGame()
+                true -> _uiState.value = GameUiState.Aborted(AbortReason.INTERRUPTED)
+                false -> _uiState.value = GameUiState.Aborted(AbortReason.SUMMARY_CLOSED)
+            }
+        }
 
         fun onEvent(event: GameEvent) {
             when (event) {
@@ -196,7 +208,7 @@ class GameViewModel
         private fun playAgain() {
             // Un segundo toque ya no encuentra el resumen.
             if ((_uiState.value as? GameUiState.Finished)?.canPlayAgain != true) return
-            gameJob.cancel()
+            gameJob?.cancel()
             _uiState.value = GameUiState.Loading
             gameJob = launchGame()
         }
@@ -222,6 +234,7 @@ class GameViewModel
 
         /** Muestra cada estado y espera a lo que lo cambia solo. Si antes se responde, la espera se cancela. */
         private suspend fun play(start: StartGameResult.Ready) {
+            savedState[HAS_UNSAVED_GAME] = true
             game.value = engine.start(mode, start.questions, moment())
             game.filterNotNull().collectLatest { state ->
                 when (state) {
@@ -271,7 +284,11 @@ class GameViewModel
         private suspend fun save(
             userId: String,
             finished: GameState.Finished,
-        ): Boolean = applicationScope.async { finishGame(userId, mode, finished.answers) }.await() == WriteResult.Done
+        ): Boolean {
+            val isSaved = applicationScope.async { finishGame(userId, mode, finished.answers) }.await() == WriteResult.Done
+            if (isSaved) savedState[HAS_UNSAVED_GAME] = false
+            return isSaved
+        }
 
         private fun updateSummary(change: (GameUiState.Finished) -> GameUiState.Finished) =
             _uiState.update { if (it is GameUiState.Finished) change(it) else it }
