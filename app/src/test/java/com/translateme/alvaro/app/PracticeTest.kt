@@ -116,7 +116,7 @@ class PracticeTest {
         compose.onNodeWithText("Supervivencia").assertDoesNotExist()
         compose.onNodeWithText("Vocabulario").assertDoesNotExist()
 
-        Espresso.pressBack()
+        surrenderWithBack()
 
         compose.onNodeWithText("Práctica").assertIsSelected()
         assertEquals(emptyList<ReviewLog>(), words.savedReviews)
@@ -188,7 +188,7 @@ class PracticeTest {
         compose.onNodeWithContentDescription("3 de 3 vidas").assertIsDisplayed()
         compose.onNodeWithContentDescription("0 aciertos").assertIsDisplayed()
 
-        Espresso.pressBack()
+        surrenderWithBack()
 
         compose.onNodeWithText("Práctica").assertIsSelected()
     }
@@ -240,6 +240,16 @@ class PracticeTest {
             compose.onNodeWithText(translation).performClick()
             passFeedback()
         }
+    }
+
+    /** Atrás, "Rendirse" sin haber respondido nada y "Volver" en el resumen. */
+    private fun surrenderWithBack() {
+        Espresso.pressBack()
+        compose.onNodeWithText("¿Te rindes?").assertIsDisplayed()
+        compose.onNodeWithText("Rendirse").performClick()
+        compose.onNodeWithText("0 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("0 fallos").assertIsDisplayed()
+        compose.onNodeWithText("Volver").performClick()
     }
 
     /** Deja pasar los 800 ms del resultado. */
