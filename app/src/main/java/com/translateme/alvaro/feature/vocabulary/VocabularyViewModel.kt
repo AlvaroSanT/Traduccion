@@ -25,13 +25,16 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -39,6 +42,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
+private const val SORT = "sort"
+private const val LEVEL_FILTER = "levelFilter"
 
 data class VocabularyUiState(
     /** `null` hasta que se conoce, con [VocabularyContent.Loading]. */
@@ -100,6 +105,7 @@ sealed interface VocabularyEvent {
     data object ErrorConsumed : VocabularyEvent
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class VocabularyViewModel
     @Inject
@@ -114,18 +120,25 @@ class VocabularyViewModel
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {
+        // Se mantienen tras la muerte del proceso, pero cada arranque empieza sin ellos.
+        private val sort = savedState.getStateFlow(SORT, WordSort.RECENT)
+        private val levelFilter = savedState.getStateFlow(LEVEL_FILTER, ArrayList<MasteryLevel>())
         private val errorMessage = MutableStateFlow<VocabularyError?>(null)
 
         // Si falla, ya está informado: sin aviso no se puede deshacer, pero la lista se sigue viendo.
         private val pendingDeletionCount = observePendingDeletionCount().catch { emit(0) }.conflate()
 
         val uiState: StateFlow<VocabularyUiState> =
-            observeVocabulary()
-                .map { it.toUiState() }
-                // El error ya está informado: se avisa y se conserva lo que se veía.
-                .catch { errorMessage.value = VocabularyError.UNEXPECTED }
-                // `catch` deja pasar el error si llega mientras `combine` tiene la emisión en espera: así nunca espera.
-                .conflate()
+            combine(sort, levelFilter) { sort, levels -> sort to levels.toImmutableSet() }
+                .flatMapLatest { (sort, levels) ->
+                    observeVocabulary(sort, levels)
+                        // Todo junto: el orden y los chips nunca van por delante de la lista.
+                        .map { it.toUiState(sort, levels) }
+                        // El error ya está informado: se avisa y se conserva lo que se veía.
+                        .catch { errorMessage.value = VocabularyError.UNEXPECTED }
+                        // `catch` deja pasar el error si llega mientras `combine` tiene la emisión en espera: así nunca espera.
+                        .conflate()
+                }
                 // Para que el aviso salga aunque falle antes de la primera lista.
                 .onStart { emit(lastState()) }
                 .combine(pendingDeletionCount) { state, count -> state.copy(pendingDeletionCount = count) }
@@ -134,14 +147,19 @@ class VocabularyViewModel
 
         fun onEvent(event: VocabularyEvent) =
             when (event) {
-                is VocabularyEvent.SortSelected -> Unit
-                is VocabularyEvent.LevelToggled -> Unit
-                VocabularyEvent.ClearFiltersClicked -> Unit
+                is VocabularyEvent.SortSelected -> savedState[SORT] = event.sort
+                is VocabularyEvent.LevelToggled -> toggle(event.level)
+                VocabularyEvent.ClearFiltersClicked -> savedState[LEVEL_FILTER] = ArrayList<MasteryLevel>()
                 is VocabularyEvent.WordSwiped -> write { deleteWord(event.id) }
                 VocabularyEvent.UndoDeletionClicked -> write { undoDeletions() }
                 VocabularyEvent.DeletionSnackbarDismissed -> confirm()
                 VocabularyEvent.ErrorConsumed -> errorMessage.value = null
             }
+
+        private fun toggle(level: MasteryLevel) {
+            val levels = levelFilter.value
+            savedState[LEVEL_FILTER] = ArrayList(if (level in levels) levels - level else levels + level)
+        }
 
         private fun write(action: suspend () -> WriteResult) {
             viewModelScope.launch { if (action() == WriteResult.Unexpected) errorMessage.value = VocabularyError.UNEXPECTED }
@@ -154,16 +172,20 @@ class VocabularyViewModel
 
         private fun lastState() = uiState.value
 
-        private fun VocabularySnapshot.toUiState() =
-            VocabularyUiState(
-                language = languageUi(languageCode, interfaceLocale.get()),
-                content =
-                    if (words.isEmpty()) {
-                        VocabularyContent.Empty
-                    } else {
-                        VocabularyContent.Words(words.map { it.toItem() }.toImmutableList())
-                    },
-            )
+        private fun VocabularySnapshot.toUiState(
+            sort: WordSort,
+            levels: ImmutableSet<MasteryLevel>,
+        ) = VocabularyUiState(
+            language = languageUi(languageCode, interfaceLocale.get()),
+            content =
+                when {
+                    totalCount == 0 -> VocabularyContent.Empty
+                    words.isEmpty() -> VocabularyContent.NoResults
+                    else -> VocabularyContent.Words(words.map { it.toItem() }.toImmutableList())
+                },
+            sort = sort,
+            levelFilter = levels,
+        )
 
         private fun Word.toItem() = WordItemUi(id, term, translation, partOfSpeech, srs.masteryLevel(srsConfig))
     }

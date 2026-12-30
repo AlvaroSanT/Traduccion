@@ -6,6 +6,7 @@ import com.translateme.alvaro.domain.common.reportUnexpected
 import com.translateme.alvaro.domain.language.LanguageRepository
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.domain.srs.masteryLevel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -28,16 +29,14 @@ class ObserveVocabulary
         private val srsConfig: SrsConfig,
         private val errorReporter: ErrorReporter,
     ) {
-        /** El vocabulario del idioma activo, de la palabra más reciente a la más antigua. Sin idioma activo no emite. */
+        /** El vocabulario del idioma activo, solo con las palabras de [levels] si hay alguno. Sin idioma activo no emite. */
         operator fun invoke(
             sort: WordSort = WordSort.RECENT,
             levels: Set<MasteryLevel> = emptySet(),
         ): Flow<VocabularySnapshot> =
             observeActiveVocabulary(accounts, languages, vocabulary)
-                .map { it.copy(words = it.words.sortedWith(mostRecentFirst)) }
+                .map { it.copy(words = it.words.filter { word -> word.isIn(levels) }.sortedWith(sort.comparator())) }
                 .reportUnexpected(errorReporter)
 
-        private companion object {
-            val mostRecentFirst = compareByDescending<Word> { it.createdAt }.thenBy { it.id }
-        }
+        private fun Word.isIn(levels: Set<MasteryLevel>) = levels.isEmpty() || srs.masteryLevel(srsConfig) in levels
     }

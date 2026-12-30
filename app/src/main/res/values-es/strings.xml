@@ -25,6 +25,13 @@
 
     <string name="vocabulary_empty">Aún no tienes palabras en %1$s</string>
     <string name="vocabulary_add">Añadir</string>
+    <string name="vocabulary_sort">Ordenar</string>
+    <string name="word_sort_recent">Recientes</string>
+    <string name="word_sort_alphabetical">Alfabético</string>
+    <string name="word_sort_next_review">Próximo repaso</string>
+    <string name="word_sort_most_failed">Más falladas</string>
+    <string name="vocabulary_no_results">Ninguna palabra coincide</string>
+    <string name="vocabulary_clear_filters">Quitar filtros</string>
     <plurals name="vocabulary_deleted">
         <item quantity="one">Palabra borrada</item>
         <item quantity="many">%1$d de palabras borradas</item>
