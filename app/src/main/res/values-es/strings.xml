@@ -47,6 +47,8 @@
     <string name="word_form_translation">Traducción</string>
     <string name="word_form_translating">Traduciendo…</string>
     <string name="word_form_no_translation">No hemos encontrado ninguna traducción</string>
+    <string name="word_form_offline">Traducción sin conexión</string>
+    <string name="word_form_manual_only">Sin conexión y con el idioma aún sin descargar: escribe la traducción tú.</string>
     <!-- TalkBack lo lee al llegar las traducciones. -->
     <plurals name="word_form_translations">
         <item quantity="one">%1$d traducción</item>

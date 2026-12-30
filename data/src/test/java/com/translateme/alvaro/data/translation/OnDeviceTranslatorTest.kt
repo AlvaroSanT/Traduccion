@@ -13,8 +13,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import com.google.mlkit.nl.translate.Translator as MlKitTranslator
 
+@RunWith(RobolectricTestRunner::class)
 class OnDeviceTranslatorTest {
     private val downloaded = mutableSetOf("de", "fr", "es", "tr")
     private val models =
@@ -72,11 +75,16 @@ class OnDeviceTranslatorTest {
 
     @Test
     fun `un error de ML Kit llega a quien lo ha pedido, y despues se puede volver a traducir`() {
-        answer = { Tasks.forException(MlKitException("", MlKitException.INTERNAL)) }
+        answer = { Tasks.forException(MlKitException("Fallo interno", MlKitException.INTERNAL)) }
         assertThrows(MlKitException::class.java) { runTest { translator.translate("Haus", "de", "es") } }
 
         answer = { Tasks.forResult("casa") }
-        runTest { assertEquals("Casa", (translator.translate("Haus", "de", "es") as TranslationResult.Success).candidates.single().translation) }
+        runTest {
+            assertEquals(
+                "Casa",
+                (translator.translate("Haus", "de", "es") as TranslationResult.Success).candidates.single().translation,
+            )
+        }
     }
 
     private inner class FakeMlKitTranslator(

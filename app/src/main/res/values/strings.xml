@@ -48,6 +48,8 @@
     <string name="word_form_translation">Translation</string>
     <string name="word_form_translating">Translating…</string>
     <string name="word_form_no_translation">We couldn’t find a translation</string>
+    <string name="word_form_offline">Offline translation</string>
+    <string name="word_form_manual_only">You’re offline and the language isn’t downloaded yet: type the translation yourself.</string>
     <!-- TalkBack lo lee al llegar las traducciones. -->
     <plurals name="word_form_translations">
         <item quantity="one">%1$d translation</item>

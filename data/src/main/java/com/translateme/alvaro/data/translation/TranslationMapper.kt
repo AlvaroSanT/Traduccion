@@ -20,7 +20,7 @@ private fun CandidateDto.toCandidate(locale: Locale) =
     TranslationCandidate(translation.withInitialCapital(locale), partOfSpeech?.let(::toPartOfSpeech))
 
 /** Con mayúscula inicial, como la propone el teclado al escribir a mano. Se salta los signos de apertura, como "¡". */
-private fun String.withInitialCapital(locale: Locale): String {
+internal fun String.withInitialCapital(locale: Locale): String {
     val first = indexOfFirst { it.isLetterOrDigit() }
     return if (first == -1) this else replaceRange(first, first + 1, this[first].titlecase(locale))
 }

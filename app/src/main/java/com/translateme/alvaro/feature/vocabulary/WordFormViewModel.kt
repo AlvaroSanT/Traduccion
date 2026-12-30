@@ -10,9 +10,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
 import androidx.lifecycle.viewmodel.compose.saveable
 import com.translateme.alvaro.domain.common.WriteResult
+import com.translateme.alvaro.domain.translation.FailureReason
 import com.translateme.alvaro.domain.translation.TranslateWord
 import com.translateme.alvaro.domain.translation.TranslationCandidate
 import com.translateme.alvaro.domain.translation.TranslationResult
+import com.translateme.alvaro.domain.translation.TranslationSource
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.AddWordResult
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
@@ -73,9 +75,16 @@ sealed interface SuggestionsUi {
         val items: ImmutableList<TranslationCandidate>,
         /** `null` si la traducción es manual. */
         val selectedIndex: Int?,
+        /** La ha traducido el modelo descargado. */
+        val isOffline: Boolean = false,
     ) : SuggestionsUi
 
     data object NotFound : SuggestionsUi
+
+    /** Sin red y sin el modelo: solo queda escribirla. */
+    data object ManualOnly : SuggestionsUi
+
+    data object Error : SuggestionsUi
 }
 
 enum class FieldError { TOO_LONG }
@@ -329,7 +338,7 @@ class WordFormViewModel
             checkTranslationOrigin()
             when (result) {
                 is TranslationResult.Success -> {
-                    showSuggestions(term, SuggestionsUi.Candidates(result.candidates.toImmutableList(), selectedIndex = null))
+                    showSuggestions(term, result.toCandidates())
                     if (isTranslationManual()) return
                     val current = translationField.text.toString()
                     val kept = if (keepsChoice) result.candidates.indexOfFirst { it.translation == current } else -1
@@ -341,10 +350,12 @@ class WordFormViewModel
                     clearAutomaticTranslation()
                 }
 
-                // Los avisos llegan con US-65. Sin término pedido, "Hecho" lo reintenta.
+                // Sin término pedido, "Hecho" lo reintenta.
                 is TranslationResult.Failure -> {
-                    showSuggestions(null, SuggestionsUi.Idle)
-                    if (!keepsChoice) clearAutomaticTranslation()
+                    // La que ya se había elegido sigue valiendo: no hay nada que avisar.
+                    val isKept = keepsChoice && translationField.text.isNotEmpty()
+                    showSuggestions(null, if (isKept) SuggestionsUi.Idle else result.reason.toSuggestions())
+                    if (!isKept) clearAutomaticTranslation()
                 }
             }
         }
@@ -525,6 +536,19 @@ class WordFormViewModel
 
             // Sigue activo: mientras el formulario se va, no se puede guardar otra vez.
             fun closing(result: WordFormResult) = Saving(isActive = true, result = result)
+
+            fun TranslationResult.Success.toCandidates() =
+                SuggestionsUi.Candidates(
+                    items = candidates.toImmutableList(),
+                    selectedIndex = null,
+                    isOffline = source == TranslationSource.ON_DEVICE,
+                )
+
+            fun FailureReason.toSuggestions(): SuggestionsUi =
+                when (this) {
+                    FailureReason.OFFLINE_WITHOUT_MODEL -> SuggestionsUi.ManualOnly
+                    FailureReason.UNAVAILABLE, FailureReason.INVALID_INPUT -> SuggestionsUi.Error
+                }
 
             fun AddWordResult.toSaving(): Saving =
                 when (this) {
