@@ -4,6 +4,7 @@ import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.data.local.WordEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 
@@ -38,6 +39,12 @@ internal class FakeRemoteStore : RemoteStore {
 
     /** Se llama al empezar a escuchar cada colección. */
     var beforeListening: suspend () -> Unit = {}
+
+    /** Cuántas veces se ha leído sin escuchar. */
+    var reads = 0
+
+    /** Se llama en cada una de esas lecturas antes de contestar. */
+    var beforeReading: suspend () -> Unit = {}
 
     /** Si es `false`, lo que se entrega podría no ser todo lo que hay. */
     var isUpToDate = true
@@ -104,6 +111,29 @@ internal class FakeRemoteStore : RemoteStore {
             }
         }
 
+    override suspend fun getLanguages(
+        userId: String,
+        deviceId: String,
+        after: Long?,
+    ): List<RemoteChange<RemoteLanguage>> = read { observe(languageDocuments, deviceId, after).first().changes }
+
+    override suspend fun getWords(
+        userId: String,
+        deviceId: String,
+        after: Long?,
+    ): List<RemoteChange<RemoteWord>> = read { observe(wordDocuments, deviceId, after).first().changes }
+
+    override suspend fun getWord(
+        userId: String,
+        id: String,
+    ): RemoteWord? = read { wordDocuments.value[id]?.change?.document }
+
+    private suspend fun <T> read(answer: suspend () -> T): T {
+        reads++
+        beforeReading()
+        return answer()
+    }
+
     override suspend fun uploadLanguages(
         userId: String,
         deviceId: String,
@@ -122,7 +152,7 @@ internal class FakeRemoteStore : RemoteStore {
     ) {
         wordRequests += words
         beforeAnswer()
-        if (words.any { !isAccepted(it) }) throw UploadRejectedException()
+        if (words.any { !isAccepted(it) }) throw RequestRejectedException()
         words.forEach { saveWord(deviceId, it.mergedInto(wordDocuments.value[it.word.id]?.change?.document)) }
         afterSaving()
     }

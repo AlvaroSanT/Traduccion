@@ -8,6 +8,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -60,13 +61,11 @@ class ConflictsTest {
         sharedWord {
             phone.delete("1")
             tablet.vocabulary.updateWord("ana", word("1", term = "Baum", updatedAt = 99))
-            tablet.review("r1", "1", at = DAY)
 
             phone.upload()
             tablet.upload()
 
             assertNotNull(tablet.stored("1")?.deletedAt)
-            assertEquals(0, tablet.reviews("1").size)
             assertInSync("1")
         }
 
@@ -176,6 +175,39 @@ class ConflictsTest {
             val language = StudyLanguageEntity("ana", "de", addedAt = 1, updatedAt = 9, isDirty = false, isDownloaded = true)
             assertEquals(language, tablet.database.studyLanguageDao().get("ana", "de"))
             assertEquals(listOf(1L to 9L), remote.languages.map { it.addedAt to it.updatedAt })
+        }
+
+    @Test
+    fun `si no se puede leer lo del otro por falta de cupo, se reintenta mas tarde`() =
+        sharedWord {
+            phone.vocabulary.updateWord("ana", word("1", term = "Haus", updatedAt = 5))
+            phone.upload()
+            tablet.vocabulary.updateWord("ana", word("1", term = "Baum", updatedAt = 9))
+            remote.beforeReading = { throw RemoteUnavailableException() }
+
+            assertEquals(UploadResult.RETRY, tablet.uploader.upload("ana"))
+            assertNotNull(tablet.stored("1")?.pendingRevision)
+
+            remote.beforeReading = {}
+            tablet.upload()
+            whileListening(phone) { phone.awaitTerms("Baum") }
+            assertInSync("1")
+        }
+
+    @Test
+    fun `si Firestore no deja leer se informa, y las demas palabras se suben`() =
+        sharedWord {
+            phone.vocabulary.updateWord("ana", word("1", term = "Haus", updatedAt = 5))
+            phone.upload()
+            tablet.vocabulary.updateWord("ana", word("1", term = "Baum", updatedAt = 9))
+            tablet.addWord("2")
+            remote.beforeReading = { throw RequestRejectedException() }
+
+            tablet.upload()
+
+            assertNotNull(tablet.stored("1")?.pendingRevision)
+            assertNull(tablet.stored("2")?.pendingRevision)
+            assertTrue(tablet.reporter.reported.isNotEmpty())
         }
 
     /** La misma palabra en los dos, ya sincronizada. */

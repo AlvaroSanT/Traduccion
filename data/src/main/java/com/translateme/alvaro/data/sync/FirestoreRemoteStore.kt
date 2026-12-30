@@ -5,9 +5,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreException.Code
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QueryDocumentSnapshot
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.TransactionOptions
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.domain.common.ErrorReporter
@@ -30,15 +32,59 @@ internal class FirestoreRemoteStore
             userId: String,
             deviceId: String,
             after: Long?,
-        ): Flow<RemoteChanges<RemoteLanguage>> = observe("users/$userId/languages", deviceId, after, ::remoteLanguage)
+        ): Flow<RemoteChanges<RemoteLanguage>> = observe(languages(userId), deviceId, after, ::remoteLanguage)
 
         override fun observeWords(
             userId: String,
             deviceId: String,
             after: Long?,
-        ): Flow<RemoteChanges<RemoteWord>> = observe("users/$userId/words", deviceId, after, ::remoteWord)
+        ): Flow<RemoteChanges<RemoteWord>> = observe(words(userId), deviceId, after, ::remoteWord)
 
-        /** Usa el índice compuesto de `firestore.indexes.json`. */
+        override suspend fun getLanguages(
+            userId: String,
+            deviceId: String,
+            after: Long?,
+        ): List<RemoteChange<RemoteLanguage>> = get(languages(userId), deviceId, after, ::remoteLanguage)
+
+        override suspend fun getWords(
+            userId: String,
+            deviceId: String,
+            after: Long?,
+        ): List<RemoteChange<RemoteWord>> = get(words(userId), deviceId, after, ::remoteWord)
+
+        override suspend fun getWord(
+            userId: String,
+            id: String,
+        ): RemoteWord? {
+            val document = request(permanent) { firestore.document("${words(userId)}/$id").get(Source.SERVER).await() }
+            return document.data?.let { fields -> readOrReport { remoteWord(id, fields) } }
+        }
+
+        private fun languages(userId: String) = "users/$userId/languages"
+
+        private fun words(userId: String) = "users/$userId/words"
+
+        /** Lo que han guardado otros dispositivos. Usa el índice compuesto de `firestore.indexes.json`. */
+        private fun changes(
+            collection: String,
+            deviceId: String,
+            after: Long?,
+        ): Query =
+            firestore
+                .collection(collection)
+                .whereGreaterThan(SYNCED_AT, timestampOfMicros(after ?: 0))
+                .whereNotEqualTo("deviceId", deviceId)
+                .orderBy(SYNCED_AT)
+
+        /** Sin `Source.SERVER`, sin red respondería con la caché vacía. */
+        private suspend fun <T : Any> get(
+            collection: String,
+            deviceId: String,
+            after: Long?,
+            read: (String, Map<String, Any?>) -> T,
+        ): List<RemoteChange<T>> =
+            request(permanent) { changes(collection, deviceId, after).get(Source.SERVER).await() }.toRemoteChanges(read).changes
+
         private fun <T : Any> observe(
             collection: String,
             deviceId: String,
@@ -47,11 +93,7 @@ internal class FirestoreRemoteStore
         ): Flow<RemoteChanges<T>> =
             callbackFlow {
                 val registration =
-                    firestore
-                        .collection(collection)
-                        .whereGreaterThan(SYNCED_AT, timestampOfMicros(after ?: 0))
-                        .whereNotEqualTo("deviceId", deviceId)
-                        .orderBy(SYNCED_AT)
+                    changes(collection, deviceId, after)
                         // Con los metadatos se sabe también cuándo se ha terminado de recibir, aunque no cambie nada más.
                         .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                             if (snapshot != null) trySend(snapshot) else close(error?.toListenFailure())
@@ -72,10 +114,13 @@ internal class FirestoreRemoteStore
                 isUpToDate = !metadata.isFromCache,
             )
 
-        /** Si un documento no se entiende se informa y se omite, para que no impida recibir los demás. */
         private fun <T : Any> QueryDocumentSnapshot.toRemoteChange(read: (String, Map<String, Any?>) -> T): RemoteChange<T>? =
+            readOrReport { RemoteChange(read(id, data), checkNotNull(getTimestamp(SYNCED_AT)).toMicros()) }
+
+        /** Si un documento no se entiende se informa y se omite, para que no impida recibir los demás. */
+        private fun <T : Any> readOrReport(read: () -> T): T? =
             try {
-                RemoteChange(read(id, data), checkNotNull(getTimestamp(SYNCED_AT)).toMicros())
+                read()
             } catch (error: RuntimeException) {
                 errorReporter.report(error)
                 null
@@ -88,13 +133,13 @@ internal class FirestoreRemoteStore
             userId: String,
             deviceId: String,
             languages: List<StudyLanguageEntity>,
-        ) = write(languages.associate { "users/$userId/languages/${it.languageCode}" to it.toFirestore(deviceId) })
+        ) = write(languages.associate { "${languages(userId)}/${it.languageCode}" to it.toFirestore(deviceId) })
 
         override suspend fun uploadWords(
             userId: String,
             deviceId: String,
             words: List<WordUpload>,
-        ) = write(words.associate { "users/$userId/words/${it.word.id}" to it.toFirestore(deviceId) })
+        ) = write(words.associate { "${words(userId)}/${it.word.id}" to it.toFirestore(deviceId) })
 
         /**
          * Una transacción sin lecturas, y no un `WriteBatch`: el SDK guarda los lotes en una cola y los envía
@@ -102,15 +147,23 @@ internal class FirestoreRemoteStore
          * y hacer que las reglas la rechazaran. Una transacción se envía en el momento o falla.
          */
         private suspend fun write(documents: Map<String, Map<String, Any?>>) {
-            try {
+            request(rejections) {
                 firestore
                     .runTransaction(singleAttempt) { transaction ->
                         documents.forEach { (path, fields) -> transaction.set(firestore.document(path), fields, SetOptions.merge()) }
                     }.await()
-            } catch (error: FirebaseFirestoreException) {
-                throw if (error.code in rejections) UploadRejectedException(error) else RemoteUnavailableException(error)
             }
         }
+
+        private suspend fun <T> request(
+            rejections: Set<Code>,
+            send: suspend () -> T,
+        ): T =
+            try {
+                send()
+            } catch (error: FirebaseFirestoreException) {
+                throw if (error.code in rejections) RequestRejectedException(error) else RemoteUnavailableException(error)
+            }
 
         private companion object {
             const val SYNCED_AT = "syncedAt"
@@ -121,6 +174,7 @@ internal class FirestoreRemoteStore
             /** No la dejan pasar las reglas, o no cabe en un documento. */
             val rejections = setOf(Code.PERMISSION_DENIED, Code.INVALID_ARGUMENT)
 
+            /** En una consulta, además, puede faltar el índice. */
             val permanent = rejections + Code.FAILED_PRECONDITION
         }
     }

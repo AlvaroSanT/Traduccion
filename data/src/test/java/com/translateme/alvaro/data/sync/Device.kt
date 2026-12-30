@@ -2,12 +2,14 @@ package com.translateme.alvaro.data.sync
 
 import com.translateme.alvaro.data.account.AuthUser
 import com.translateme.alvaro.data.account.FakeAuthClient
+import com.translateme.alvaro.data.local.AppDatabase
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.data.local.UserEntity
 import com.translateme.alvaro.data.local.WordEntity
 import com.translateme.alvaro.data.local.inMemoryDatabase
 import com.translateme.alvaro.data.vocabulary.RoomVocabularyRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
+import com.translateme.alvaro.domain.common.IdGenerator
 import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.srs.FsrsScheduler
 import com.translateme.alvaro.domain.srs.Rating
@@ -43,15 +45,16 @@ internal class Device(
     private val scheduler = FsrsScheduler(SrsConfig())
 
     val database = inMemoryDatabase()
+    private val merger = testMerger(database, idGenerator)
     val reporter = FakeErrorReporter()
     val uploads = CountingUploads()
     val vocabulary = RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), FakeUploadScheduler(), idGenerator)
-    val uploader = Uploader(database, auth, remote, idGenerator, reporter, config, syncLock)
+    val uploader = Uploader(database, auth, remote, merger, idGenerator, reporter, config, syncLock)
     val downloader =
         Downloader(
             database,
             remote,
-            RemoteChangeMerger(database, scheduler, { Locale.forLanguageTag("es") }, idGenerator),
+            merger,
             syncLock,
             { uploads.schedule(it) },
             idGenerator,
@@ -113,6 +116,12 @@ internal class Device(
         }
     }
 }
+
+/** Combina como en la app, con el móvil en español. */
+internal fun testMerger(
+    database: AppDatabase,
+    idGenerator: IdGenerator = IdGenerator { "combinada" },
+) = RemoteChangeMerger(database, FsrsScheduler(SrsConfig()), { Locale.forLanguageTag("es") }, idGenerator)
 
 internal class CountingUploads {
     val scheduled = mutableListOf<String>()

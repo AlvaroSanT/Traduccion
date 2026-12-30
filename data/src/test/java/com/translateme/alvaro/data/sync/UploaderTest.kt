@@ -74,6 +74,7 @@ class UploaderTest {
             uploader.upload("ana")
             assertEquals(1, remote.languages.size)
             assertEquals(1, remote.wordRequests.size)
+            assertEquals(0, remote.reads)
         }
 
     @Test
@@ -214,7 +215,7 @@ class UploaderTest {
                 listOf(null, "revision-2", null),
                 listOf("1", "2", "3").map { database.wordDao().get("ana", it)?.pendingRevision },
             )
-            assertTrue(reporter.reported.single() is UploadRejectedException)
+            assertTrue(reporter.reported.single() is RequestRejectedException)
         }
 
     @Test
@@ -308,7 +309,7 @@ class UploaderTest {
     }
 
     private fun uploader(config: SyncConfig) =
-        Uploader(database, auth, remote, {
+        Uploader(database, auth, remote, testMerger(database), {
             "dispositivo-${++lastDeviceId}"
         }, reporter, config, SyncLock())
 
