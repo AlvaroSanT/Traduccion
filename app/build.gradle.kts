@@ -127,6 +127,7 @@ dependencies {
     // Sin esta, Credential Manager no funciona por debajo de Android 14.
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigation3.runtime)
