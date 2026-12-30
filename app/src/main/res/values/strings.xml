@@ -117,5 +117,6 @@
 
     <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
     <string name="message_not_enough_words">You no longer have enough words to play</string>
+    <string name="message_word_deleted">This word was deleted on another device</string>
     <string name="message_unexpected_error">Something went wrong. Try again.</string>
 </resources>

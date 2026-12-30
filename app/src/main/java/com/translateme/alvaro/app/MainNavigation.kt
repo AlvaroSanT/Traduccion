@@ -50,7 +50,7 @@ fun MainNavigation(
     backStacks: MainBackStacks = rememberMainBackStacks(),
     isVocabularyEmpty: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
     entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state ->
-        mainEntry(key, state, backStacks, userMessages::send, onVocabularyEmptyChange = { isVocabularyEmpty.value = it })
+        mainEntry(key, state, backStacks, userMessages, onVocabularyEmptyChange = { isVocabularyEmpty.value = it })
     },
 ) {
     // Cada pantalla pone su SnackbarHost, pero el estado es común: el aviso sale en la que se ve.
@@ -120,6 +120,7 @@ private fun UserMessage.text(resources: Resources): String =
     when (this) {
         UserMessage.GameInterrupted -> resources.getString(R.string.message_game_interrupted)
         UserMessage.NotEnoughWords -> resources.getString(R.string.message_not_enough_words)
+        UserMessage.WordDeleted -> resources.getString(R.string.message_word_deleted)
         UserMessage.UnexpectedError -> resources.getString(R.string.message_unexpected_error)
     }
 
@@ -131,7 +132,7 @@ internal fun mainEntry(
     key: NavKey,
     snackbarHostState: SnackbarHostState,
     backStacks: MainBackStacks,
-    onMessage: (UserMessage) -> Unit,
+    userMessages: UserMessages,
     onVocabularyEmptyChange: (Boolean) -> Unit,
     vocabularyViewModel: @Composable () -> VocabularyViewModel = { hiltViewModel() },
     wordFormViewModel: @Composable (wordId: String?) -> WordFormViewModel = { wordId ->
@@ -155,17 +156,23 @@ internal fun mainEntry(
                     onEmptyChange = onVocabularyEmptyChange,
                     onLanguageClick = {},
                     onAddClick = backStacks::openWordForm,
+                    onWordClick = backStacks::openWord,
+                    selectedWordId = (backStacks.visibleKey as? WordFormKey)?.wordId,
                     snackbarHostState = snackbarHostState,
                 )
             }
         }
 
-        // De momento, editar solo se abre desde el aviso de duplicado y no guarda: el resto llega con US-47.
         is WordFormKey -> {
             // Una palabra nueva se abre del todo con el teclado; al editar no sale solo, y a media altura no se vería "Guardar".
             val sheet = BottomSheetSceneStrategy.bottomSheet(skipPartiallyExpanded = key.wordId != null)
             NavEntry(key, metadata = TwoPaneSceneStrategy.detail() + sheet) {
-                WordFormRoute(wordFormViewModel(key.wordId), onClose = backStacks::closeWordForm, onOpenWord = backStacks::replaceWordForm)
+                WordFormRoute(
+                    viewModel = wordFormViewModel(key.wordId),
+                    onClose = backStacks::closeWordForm,
+                    onOpenWord = backStacks::replaceWordForm,
+                    onWordDeleted = { userMessages.send(UserMessage.WordDeleted) },
+                )
             }
         }
 
@@ -186,11 +193,11 @@ internal fun mainEntry(
                     viewModel = gameViewModel(key.mode),
                     onAborted = { reason ->
                         backStacks.closeGame()
-                        onMessage(reason.message)
+                        userMessages.send(reason.message)
                     },
                     onFinished = { saveFailed ->
                         backStacks.closeGame()
-                        if (saveFailed) onMessage(UserMessage.UnexpectedError)
+                        if (saveFailed) userMessages.send(UserMessage.UnexpectedError)
                     },
                     snackbarHostState = snackbarHostState,
                 )

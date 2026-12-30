@@ -35,6 +35,7 @@ import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
+import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
@@ -74,7 +75,7 @@ class PracticeTest {
     private val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
     private val words = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
-    private val messages = UserMessages()
+    private val userMessages = UserMessages()
 
     /** Lo que pasa justo antes de leer las palabras de la partida. */
     private var beforeGame: () -> Unit = {}
@@ -191,6 +192,7 @@ class PracticeTest {
         val practice = PracticeViewModel(ObservePracticeStatus(accounts, languages, words, clock, reporter), GameConfig())
         val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
         val addWord = AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, clock, reporter)
+        val updateWord = UpdateWord(accounts, words, { spanish }, clock, reporter)
         val getWord = GetWord(accounts, words, reporter)
         val startGame =
             StartGame(
@@ -209,18 +211,18 @@ class PracticeTest {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
                 MainNavigation(
-                    messages,
+                    userMessages,
                     backStacks,
                     entryProvider = { key, snackbarHostState ->
                         mainEntry(
                             key,
                             snackbarHostState,
                             backStacks,
-                            onMessage = messages::send,
+                            userMessages,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { list },
                             wordFormViewModel = { wordId ->
-                                viewModel { WordFormViewModel(wordId, addWord, getWord, createSavedStateHandle()) }
+                                viewModel { WordFormViewModel(wordId, addWord, updateWord, getWord, createSavedStateHandle()) }
                             },
                             practiceViewModel = { practice },
                             gameViewModel = { mode ->

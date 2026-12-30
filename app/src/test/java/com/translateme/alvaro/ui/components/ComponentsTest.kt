@@ -116,14 +116,24 @@ class ComponentsTest {
 
     @Test
     fun `la tarjeta de palabra ensena sus datos y mide 68 dp como minimo`() {
-        show { WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de", Modifier.testTag("card")) }
+        show {
+            WordCard(
+                "Umweg",
+                "rodeo",
+                PartOfSpeech.NOUN,
+                MasteryLevel.REVIEW,
+                languageCode = "de",
+                onClick = {},
+                Modifier.testTag("card"),
+            )
+        }
 
         compose.onNodeWithTag("card").assertHeightIsAtLeast(68.dp).assertIsDisplayed()
     }
 
     @Test
     fun `TalkBack lee la tarjeta como un solo elemento, con el termino en el idioma de estudio`() {
-        show { WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de") }
+        show { WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de", onClick = {}) }
 
         val node = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(1)[0]
         val text = node.fetchSemanticsNode().config[SemanticsProperties.Text].single()
@@ -135,8 +145,25 @@ class ComponentsTest {
     }
 
     @Test
+    fun `la tarjeta es un boton que avisa al tocarla, y dice si esta seleccionada`() {
+        show {
+            WordCard("Umweg", "rodeo", null, MasteryLevel.NEW, languageCode = "de", onClick = { events += "Umweg" }, isSelected = true)
+            WordCard("doch", "sí", null, MasteryLevel.NEW, languageCode = "de", onClick = { events += "doch" })
+        }
+
+        val selected = compose.onNodeWithText("Umweg, rodeo, Nueva").assertIsSelected()
+        // Sin seleccionar no dice nada: en el móvil nunca hay ninguna seleccionada.
+        val other = compose.onNodeWithText("doch, sí, Nueva").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+        listOf(selected, other).forEach {
+            it.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+        }
+
+        assertEquals(listOf("Umweg", "doch"), events)
+    }
+
+    @Test
     fun `una palabra sin tipo no lo menciona`() {
-        show { WordCard("Umweg", "rodeo", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de") }
+        show { WordCard("Umweg", "rodeo", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de", onClick = {}) }
 
         compose.onNodeWithText("Umweg, rodeo, Nueva").assertIsDisplayed()
     }

@@ -139,6 +139,15 @@ class MainBackStacksTest {
     }
 
     @Test
+    fun `tocar una palabra la abre, y con otra abierta la sustituye`() {
+        listOf("1", "2", "2").forEach {
+            backStacks.openWord(it)
+
+            assertEquals(listOf(VocabularyKey, WordFormKey(it)), backStacks.stacks.getValue(VocabularyKey).toList())
+        }
+    }
+
+    @Test
     fun `volver a tocar el destino actual no cierra el formulario`() {
         backStacks.open(WordFormKey())
 

@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.util.Locale
@@ -126,6 +128,40 @@ abstract class VocabularyRepositoryContract {
 
             assertThrows(Exception::class.java) { failure.getOrThrow() }
             assertEquals(original, repository.getWord("ana", "1"))
+        }
+
+    @Test
+    fun `S9 editar cambia los textos, el tipo y la fecha de cambio, y nada más`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val other = word(id = "2")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("ana", other)
+            repository.addReviews("ana", listOf(review("r1", wordId = "1"))) { _, _ -> SRS_AFTER }
+            val edited =
+                word(id = "1", term = "Übung", partOfSpeech = null)
+                    .copy(translation = "Práctica", normalizedTranslation = "practica", updatedAt = Instant.parse("2026-01-04T10:00:00Z"))
+
+            // Lleva el estado SRS de antes del repaso, como si se hubiera guardado mientras se editaba.
+            assertTrue(repository.updateWord("ana", edited))
+
+            assertEquals(edited.copy(srs = SRS_AFTER), repository.getWord("ana", "1"))
+            assertEquals(listOf(review("r1", wordId = "1")), savedReviews("ana", "1"))
+            assertEquals(other, repository.getWord("ana", "2"))
+        }
+
+    @Test
+    fun `editar una palabra que no existe o es de otro no guarda nada`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("luis", "de")
+            repository.addWord("luis", word(id = "2"))
+
+            assertFalse(repository.updateWord("ana", word(id = "1", term = "Haus")))
+            assertFalse(repository.updateWord("ana", word(id = "2", term = "Haus")))
+
+            assertEquals(emptyList<Word>(), repository.observeWords("ana", "de").first())
+            assertEquals(word(id = "2"), repository.getWord("luis", "2"))
         }
 
     @Test

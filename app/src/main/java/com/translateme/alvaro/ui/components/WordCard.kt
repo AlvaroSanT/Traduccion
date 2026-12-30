@@ -1,5 +1,6 @@
 package com.translateme.alvaro.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -27,9 +32,13 @@ import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppSpacing
 
 private val CardMinHeight = 68.dp
+private val SelectedBorderWidth = 2.dp
 private const val MAX_LINES = 2
 
-/** Una palabra del vocabulario. [languageCode] es su idioma: TalkBack lee el término en él. */
+/**
+ * Una palabra del vocabulario. [languageCode] es su idioma: TalkBack lee el término en él. [isSelected], si su detalle
+ * se ve al lado.
+ */
 @Composable
 fun WordCard(
     term: String,
@@ -37,7 +46,9 @@ fun WordCard(
     partOfSpeech: PartOfSpeech?,
     masteryLevel: MasteryLevel,
     languageCode: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
 ) {
     val spacing = LocalAppSpacing.current
     val typography = MaterialTheme.typography
@@ -45,21 +56,33 @@ fun WordCard(
     val termInItsLanguage = AnnotatedString(term, SpanStyle(localeList = LocaleList(languageCode)))
     val type = partOfSpeech?.let { stringResource(it.label) }
     val spokenDetails = listOfNotNull(translation, type, stringResource(masteryLevel.label)).joinToString(separator = "") { ", $it" }
+    val colors = MaterialTheme.colorScheme
     Surface(
-        // Un solo elemento, y con el tipo antes que el estado, al revés de como se ven.
+        onClick = onClick,
         modifier =
-            modifier.clearAndSetSemantics {
-                text =
-                    buildAnnotatedString {
-                        append(termInItsLanguage)
-                        append(spokenDetails)
-                    }
+            modifier.semantics {
+                role = Role.Button
+                // Si no lo está no se dice: fuera de los dos paneles nunca hay ninguna seleccionada.
+                if (isSelected) selected = true
             },
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceBright,
+        color = if (isSelected) colors.primaryContainer else colors.surfaceBright,
+        contentColor = colors.onSurface,
+        border = if (isSelected) BorderStroke(SelectedBorderWidth, colors.primary) else null,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = CardMinHeight).padding(horizontal = spacing.l, vertical = spacing.m),
+            modifier =
+                Modifier
+                    // Un solo elemento, y con el tipo antes que el estado, al revés de como se ven.
+                    .clearAndSetSemantics {
+                        text =
+                            buildAnnotatedString {
+                                append(termInItsLanguage)
+                                append(spokenDetails)
+                            }
+                    }.fillMaxWidth()
+                    .heightIn(min = CardMinHeight)
+                    .padding(horizontal = spacing.l, vertical = spacing.m),
             horizontalArrangement = Arrangement.spacedBy(spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -90,14 +113,24 @@ private fun WordCardPreview() {
                 modifier = Modifier.padding(LocalAppSpacing.current.l),
                 verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s),
             ) {
-                WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de")
-                WordCard("doch", "sí", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de")
+                WordCard("Umweg", "rodeo", PartOfSpeech.NOUN, MasteryLevel.REVIEW, languageCode = "de", onClick = {})
+                WordCard(
+                    term = "übersetzen",
+                    translation = "traducir",
+                    partOfSpeech = PartOfSpeech.VERB,
+                    masteryLevel = MasteryLevel.MASTERED,
+                    languageCode = "de",
+                    onClick = {},
+                    isSelected = true,
+                )
+                WordCard("doch", "sí", partOfSpeech = null, MasteryLevel.NEW, languageCode = "de", onClick = {})
                 WordCard(
                     term = "guten Morgen",
                     translation = "buenos días",
                     partOfSpeech = PartOfSpeech.OTHER,
                     masteryLevel = MasteryLevel.LEARNING,
                     languageCode = "de",
+                    onClick = {},
                 )
             }
         }

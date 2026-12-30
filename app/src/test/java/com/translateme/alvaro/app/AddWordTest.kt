@@ -11,7 +11,10 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyNotDefined
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -28,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -38,12 +42,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UpdateWord
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
@@ -51,6 +57,7 @@ import com.translateme.alvaro.feature.vocabulary.WordFormEvent
 import com.translateme.alvaro.feature.vocabulary.WordFormUiState
 import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
@@ -86,14 +93,17 @@ private class Vocabulary {
     val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
     private val addWord =
         AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, Clock.systemUTC(), reporter)
+    private val updateWord = UpdateWord(accounts, words, { spanish }, Clock.systemUTC(), reporter)
     private val getWord = GetWord(accounts, words, reporter)
 
     suspend fun add(word: Word) = words.addWord("guest", word)
 
+    fun deleteOnAnotherDevice(id: String) = words.deleteWord(id)
+
     fun form(
         wordId: String?,
         savedState: SavedStateHandle,
-    ) = WordFormViewModel(wordId, addWord, getWord, savedState)
+    ) = WordFormViewModel(wordId, addWord, updateWord, getWord, savedState)
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -215,6 +225,90 @@ class AddWordTest {
         compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse)).assertDoesNotExist()
     }
 
+    @Test
+    fun `tocar una palabra la abre para editarla, y al guardar se cierra y la lista cambia sin perder el progreso`() {
+        givenWords()
+        show()
+        compose.onNodeWithText("Umweg, rodeo, Sustantivo, Dominada").performClick()
+        compose.waitForIdle()
+        assertEditing("Umweg", "rodeo", "Sustantivo")
+        compose.onNode(hasText("Editar palabra") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+
+        replaceTranslation("desvío")
+
+        compose.onNodeWithText("Editar palabra").assertDoesNotExist()
+        compose.onNodeWithText("Umweg, desvío, Sustantivo, Dominada").assertIsDisplayed()
+        compose.onNodeWithText("2 palabras").assertIsDisplayed()
+    }
+
+    @Test
+    fun `una edicion que coincide con otra palabra avisa y no se guarda`() {
+        givenWords()
+        show()
+        compose.onNodeWithText("Umweg, rodeo, Sustantivo, Dominada").performClick()
+        field("Término").performTextReplacement("doch")
+
+        replaceTranslation("sí")
+
+        compose.onNodeWithText("Ya tienes esta palabra").assertIsDisplayed()
+        compose.onNodeWithText("«doch» → «sí»").assertIsDisplayed()
+    }
+
+    @Test
+    fun `si se ha borrado en otro dispositivo, al guardar se cierra y avisa`() {
+        givenWords()
+        show()
+        compose.onNodeWithText("Umweg, rodeo, Sustantivo, Dominada").performClick()
+        compose.waitForIdle()
+        vocabulary.deleteOnAnotherDevice("1")
+
+        replaceTranslation("desvío")
+
+        compose.onNodeWithText("Editar palabra").assertDoesNotExist()
+        val message = compose.onNodeWithText("Esta palabra se ha borrado en otro dispositivo").assertIsDisplayed()
+        compose.onNodeWithText("1 palabra").assertIsDisplayed()
+
+        // Sale una sola vez. Además, si quedara abierto al acabar, bloquearía el test siguiente.
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+        message.assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `con dos paneles, tocar palabras cambia el detalle y resalta la que se ve`() {
+        givenWords()
+        show()
+
+        compose.onNodeWithText("Umweg, rodeo, Sustantivo, Dominada").performClick().assertIsSelected()
+        assertEditing("Umweg", "rodeo", "Sustantivo")
+        compose.onNode(isDialog()).assertDoesNotExist()
+
+        compose.onNodeWithText("doch, sí, Adverbio, Nueva").performClick().assertIsSelected()
+        assertEditing("doch", "sí", "Adverbio")
+        compose.onNodeWithText("Umweg, rodeo, Sustantivo, Dominada").assert(keyNotDefined(SemanticsProperties.Selected))
+
+        replaceTranslation("sin embargo")
+        compose.onNodeWithText("Selecciona una palabra o añade una nueva").assertIsDisplayed()
+        // Al volver a abrirla se ve lo guardado, no lo del formulario anterior.
+        compose.onNodeWithText("doch, sin embargo, Adverbio, Nueva").performClick()
+        assertEditing("doch", "sin embargo", "Adverbio")
+    }
+
+    private fun givenWords() =
+        runBlocking {
+            val mastered = WORD.srs.copy(fsrsState = FsrsState.REVIEW, stability = 150.0, reps = 9)
+            vocabulary.add(WORD.copy(srs = mastered))
+            vocabulary.add(newWord("2", "de", "doch", "sí", PartOfSpeech.ADVERB, Locale.forLanguageTag("es"), Instant.EPOCH))
+        }
+
+    /** Cambia la traducción de la palabra abierta y guarda. */
+    private fun replaceTranslation(translation: String) {
+        field("Traducción").performTextReplacement(translation)
+        compose.onNodeWithText("Guardar").assertIsEnabled().performClick()
+        compose.waitForIdle()
+    }
+
     private fun assertEditing(
         term: String,
         translation: String,
@@ -280,15 +374,16 @@ class AddWordTest {
         compose.setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
+                val userMessages = remember { UserMessages() }
                 MainNavigation(
-                    remember { UserMessages() },
+                    userMessages,
                     backStacks,
                     entryProvider = { key, snackbarHostState ->
                         mainEntry(
                             key,
                             snackbarHostState,
                             backStacks,
-                            onMessage = {},
+                            userMessages,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { vocabulary.list },
                             wordFormViewModel = { wordId -> viewModel { vocabulary.form(wordId, createSavedStateHandle()) } },
@@ -342,7 +437,13 @@ class WordFormProcessDeathTest {
         assertNotSame(original, restored)
         assertEquals("Umwege", restored.termField.text.toString())
         assertEquals("rodeo", restored.translationField.text.toString())
-        assertEquals(WordFormUiState(isEditing = true), restored.uiState.value)
+        assertEquals(WordFormUiState(isEditing = true, canSave = true), restored.uiState.value)
+
+        // También recuerda cómo era: sin cambios no se puede guardar.
+        restored.termField.setTextAndPlaceCursorAtEnd("Umweg")
+        restored.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.NOUN))
+        settle()
+        assertEquals(WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN), restored.uiState.value)
         second.pause().stop().destroy()
         settle()
     }
@@ -378,15 +479,16 @@ class AddWordActivity : ComponentActivity() {
                     if (intent.getBooleanExtra(EDIT, false)) vocabulary.add(WORD)
                     if (savedInstanceState == null) backStacks.open(WordFormKey(WORD.id.takeIf { intent.hasExtra(EDIT) }))
                 }
+                val userMessages = remember { UserMessages() }
                 MainNavigation(
-                    remember { UserMessages() },
+                    userMessages,
                     backStacks,
                     entryProvider = { key, snackbarHostState ->
                         mainEntry(
                             key,
                             snackbarHostState,
                             backStacks,
-                            onMessage = {},
+                            userMessages,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { vocabulary.list },
                             wordFormViewModel = { wordId ->

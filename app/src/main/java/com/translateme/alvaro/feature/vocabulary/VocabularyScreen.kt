@@ -74,12 +74,14 @@ fun VocabularyRoute(
     onEmptyChange: (Boolean) -> Unit,
     onLanguageClick: () -> Unit,
     onAddClick: () -> Unit,
+    onWordClick: (String) -> Unit,
+    selectedWordId: String?,
     snackbarHostState: SnackbarHostState,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isEmpty = state.content == VocabularyContent.Empty
     LaunchedEffect(isEmpty) { onEmptyChange(isEmpty) }
-    VocabularyScreen(state, viewModel::onEvent, onLanguageClick, onAddClick, snackbarHostState)
+    VocabularyScreen(state, viewModel::onEvent, onLanguageClick, onAddClick, onWordClick, selectedWordId, snackbarHostState)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,6 +91,8 @@ fun VocabularyScreen(
     onEvent: (VocabularyEvent) -> Unit,
     onLanguageClick: () -> Unit,
     onAddClick: () -> Unit,
+    onWordClick: (String) -> Unit,
+    selectedWordId: String?,
     snackbarHostState: SnackbarHostState,
 ) {
     val errorText = stringResource(R.string.message_unexpected_error)
@@ -134,7 +138,14 @@ fun VocabularyScreen(
             }
 
             is VocabularyContent.Words -> {
-                WordList(state.content.items, state.language?.code.orEmpty(), padding)
+                WordList(
+                    words = state.content.items,
+                    languageCode = state.language?.code.orEmpty(),
+                    onWordClick = onWordClick,
+                    // Fuera de los dos paneles, el formulario tapa la lista.
+                    selectedWordId = selectedWordId.takeIf { LocalAppLayout.current == AppLayout.EXPANDED },
+                    padding = padding,
+                )
             }
         }
     }
@@ -176,6 +187,8 @@ private fun VocabularyTopBar(
 private fun WordList(
     words: ImmutableList<WordItemUi>,
     languageCode: String,
+    onWordClick: (String) -> Unit,
+    selectedWordId: String?,
     padding: PaddingValues,
 ) {
     val spacing = LocalAppSpacing.current
@@ -204,7 +217,16 @@ private fun WordList(
             )
         }
         items(words, key = { it.id }) { word ->
-            WordCard(word.term, word.translation, word.partOfSpeech, word.masteryLevel, languageCode, width)
+            WordCard(
+                term = word.term,
+                translation = word.translation,
+                partOfSpeech = word.partOfSpeech,
+                masteryLevel = word.masteryLevel,
+                languageCode = languageCode,
+                onClick = { onWordClick(word.id) },
+                modifier = width,
+                isSelected = word.id == selectedWordId,
+            )
         }
     }
 }
@@ -244,6 +266,8 @@ private fun Preview(content: VocabularyContent) =
                 onEvent = {},
                 onLanguageClick = {},
                 onAddClick = {},
+                onWordClick = {},
+                selectedWordId = null,
                 snackbarHostState = remember { SnackbarHostState() },
             )
         }

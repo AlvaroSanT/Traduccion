@@ -13,6 +13,9 @@ sealed interface UserMessage {
 
     data object NotEnoughWords : UserMessage
 
+    /** Se ha borrado en otro dispositivo mientras se editaba. */
+    data object WordDeleted : UserMessage
+
     data object UnexpectedError : UserMessage
 }
 

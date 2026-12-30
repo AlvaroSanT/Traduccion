@@ -47,6 +47,18 @@ internal class RoomVocabularyRepository
             word: Word,
         ) = wordDao.insert(word.toNewEntity(userId, pendingRevision = idGenerator.newId()))
 
+        override suspend fun updateWord(
+            userId: String,
+            word: Word,
+        ): Boolean =
+            database.withWriteTransaction {
+                val saved = wordDao.get(userId, word.id)
+                if (saved != null) {
+                    wordDao.update(saved.withContent(word).copy(isContentDirty = true, pendingRevision = idGenerator.newId()))
+                }
+                saved != null
+            }
+
         override suspend fun addReviews(
             userId: String,
             reviews: List<ReviewLog>,

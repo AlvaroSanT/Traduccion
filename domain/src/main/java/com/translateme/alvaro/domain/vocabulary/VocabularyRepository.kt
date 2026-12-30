@@ -32,6 +32,16 @@ interface VocabularyRepository {
     )
 
     /**
+     * Cambia los textos, el tipo y `updatedAt` de una palabra. No toca nada más: su estado SRS sigue
+     * siendo el guardado, aunque el de [word] sea otro. Devuelve `false`, sin guardar nada, si
+     * [getWord] no la devolvería.
+     */
+    suspend fun updateWord(
+        userId: String,
+        word: Word,
+    ): Boolean
+
+    /**
      * Guarda repasos y el nuevo estado SRS de sus palabras, todo o nada. Omite los repasos que ya
      * existen y los de palabras que [getWord] no devolvería. [srsAfter] recibe todos los repasos de
      * la palabra, también los anteriores, y no puede usar el repositorio.

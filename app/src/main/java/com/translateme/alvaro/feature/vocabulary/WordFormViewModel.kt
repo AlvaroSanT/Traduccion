@@ -13,6 +13,8 @@ import com.translateme.alvaro.domain.vocabulary.AddWordResult
 import com.translateme.alvaro.domain.vocabulary.FieldProblem
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UpdateWord
+import com.translateme.alvaro.domain.vocabulary.UpdateWordResult
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.WordRules
 import dagger.assisted.Assisted
@@ -56,6 +58,9 @@ sealed interface WordFormDialog {
 sealed interface WordFormResult {
     data object Close : WordFormResult
 
+    /** Al guardar ya no estaba: se cierra y se avisa fuera, porque el sheet taparía el aviso. */
+    data object WordDeleted : WordFormResult
+
     data class OpenWord(
         val id: String,
     ) : WordFormResult
@@ -86,25 +91,27 @@ class WordFormViewModel
         /** Sin él es una palabra nueva. */
         @Assisted private val wordId: String?,
         private val addWord: AddWord,
+        private val updateWord: UpdateWord,
         private val getWord: GetWord,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {
         val termField = savedState.saveable("term", saver = TextFieldState.Saver, init = ::TextFieldState)
         val translationField = savedState.saveable("translation", saver = TextFieldState.Saver, init = ::TextFieldState)
         private val partOfSpeech = savedState.getStateFlow<PartOfSpeech?>(PART_OF_SPEECH, null)
+        private val isLoaded = savedState.getStateFlow(IS_LOADED, wordId == null)
         private val saving = MutableStateFlow(Saving())
 
         val uiState: StateFlow<WordFormUiState> =
-            combine(snapshotFlow { problems() }, partOfSpeech, saving, ::uiStateOf)
+            combine(snapshotFlow { texts() }, partOfSpeech, isLoaded, saving, ::uiStateOf)
                 .stateIn(
                     viewModelScope,
                     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                    uiStateOf(problems(), partOfSpeech.value, saving.value),
+                    uiStateOf(texts(), partOfSpeech.value, isLoaded.value, saving.value),
                 )
 
         init {
             // Tras la muerte del proceso ya están los campos, con lo que se hubiera cambiado.
-            if (wordId != null && savedState.get<Boolean>(IS_LOADED) != true) load(wordId)
+            if (wordId != null && !isLoaded.value) load(wordId)
         }
 
         @AssistedFactory
@@ -152,6 +159,9 @@ class WordFormViewModel
                     termField.setTextAndPlaceCursorAtEnd(word.term)
                     translationField.setTextAndPlaceCursorAtEnd(word.translation)
                     savedState[PART_OF_SPEECH] = word.partOfSpeech
+                    savedState[ORIGINAL_TERM] = word.term
+                    savedState[ORIGINAL_TRANSLATION] = word.translation
+                    savedState[ORIGINAL_PART_OF_SPEECH] = word.partOfSpeech
                     savedState[IS_LOADED] = true
                 }
             }
@@ -161,43 +171,50 @@ class WordFormViewModel
             if (saving.value.isActive) return
             saving.value = Saving(isActive = true)
             viewModelScope.launch {
+                val (term, translation) = texts()
                 saving.value =
-                    when (val result = addWord(termField.text.toString(), translationField.text.toString(), partOfSpeech.value)) {
-                        // Sigue activo: mientras el formulario se va, no se puede guardar otra vez.
-                        is AddWordResult.Saved -> Saving(isActive = true, result = WordFormResult.Close)
-
-                        is AddWordResult.Duplicate -> Saving(duplicate = result.existing.toDialog())
-
-                        // El motivo ya se ve en los campos.
-                        is AddWordResult.Invalid -> Saving()
-
-                        AddWordResult.Unexpected -> Saving(hasFailed = true)
+                    if (wordId == null) {
+                        addWord(term, translation, partOfSpeech.value).toSaving()
+                    } else {
+                        updateWord(wordId, term, translation, partOfSpeech.value).toSaving()
                     }
             }
         }
 
-        private fun problems() =
-            Problems(WordRules.validate(termField.text.toString()), WordRules.validate(translationField.text.toString()))
+        private fun texts() = Texts(termField.text.toString(), translationField.text.toString())
 
         private fun uiStateOf(
-            problems: Problems,
+            texts: Texts,
             partOfSpeech: PartOfSpeech?,
+            isLoaded: Boolean,
             saving: Saving,
-        ) = WordFormUiState(
-            isEditing = wordId != null,
-            partOfSpeech = partOfSpeech,
-            termError = problems.term.toFieldError(),
-            translationError = problems.translation.toFieldError(),
-            // Guardar los cambios de una palabra llega con US-47.
-            canSave = wordId == null && problems == Problems(null, null) && !saving.isActive,
-            saveFailed = saving.hasFailed,
-            dialog = saving.duplicate,
-            result = saving.result,
-        )
+        ): WordFormUiState {
+            val termProblem = WordRules.validate(texts.term)
+            val translationProblem = WordRules.validate(texts.translation)
+            val isValid = termProblem == null && translationProblem == null
+            return WordFormUiState(
+                isEditing = wordId != null,
+                partOfSpeech = partOfSpeech,
+                termError = termProblem.toFieldError(),
+                translationError = translationProblem.toFieldError(),
+                canSave = isLoaded && isValid && hasChanges(texts, partOfSpeech) && !saving.isActive,
+                saveFailed = saving.hasFailed,
+                dialog = saving.duplicate,
+                result = saving.result,
+            )
+        }
 
-        private data class Problems(
-            val term: FieldProblem?,
-            val translation: FieldProblem?,
+        /** Los espacios de los extremos no cuentan: no se guardan. Una palabra nueva no tiene original y siempre los tiene. */
+        private fun hasChanges(
+            texts: Texts,
+            partOfSpeech: PartOfSpeech?,
+        ) = texts.term.trim() != savedState.get<String>(ORIGINAL_TERM) ||
+            texts.translation.trim() != savedState.get<String>(ORIGINAL_TRANSLATION) ||
+            partOfSpeech != savedState.get<PartOfSpeech>(ORIGINAL_PART_OF_SPEECH)
+
+        private data class Texts(
+            val term: String,
+            val translation: String,
         )
 
         private data class Saving(
@@ -210,6 +227,35 @@ class WordFormViewModel
         private companion object {
             const val PART_OF_SPEECH = "partOfSpeech"
             const val IS_LOADED = "isLoaded"
+
+            // Cómo era la palabra al abrirla.
+            const val ORIGINAL_TERM = "originalTerm"
+            const val ORIGINAL_TRANSLATION = "originalTranslation"
+            const val ORIGINAL_PART_OF_SPEECH = "originalPartOfSpeech"
+
+            // Sigue activo: mientras el formulario se va, no se puede guardar otra vez.
+            fun closing(result: WordFormResult) = Saving(isActive = true, result = result)
+
+            fun AddWordResult.toSaving(): Saving =
+                when (this) {
+                    is AddWordResult.Saved -> closing(WordFormResult.Close)
+
+                    is AddWordResult.Duplicate -> Saving(duplicate = existing.toDialog())
+
+                    // El motivo ya se ve en los campos.
+                    is AddWordResult.Invalid -> Saving()
+
+                    AddWordResult.Unexpected -> Saving(hasFailed = true)
+                }
+
+            fun UpdateWordResult.toSaving(): Saving =
+                when (this) {
+                    UpdateWordResult.Saved -> closing(WordFormResult.Close)
+                    UpdateWordResult.NotFound -> closing(WordFormResult.WordDeleted)
+                    is UpdateWordResult.Duplicate -> Saving(duplicate = existing.toDialog())
+                    is UpdateWordResult.Invalid -> Saving()
+                    UpdateWordResult.Unexpected -> Saving(hasFailed = true)
+                }
 
             fun Word.toDialog() = WordFormDialog.Duplicate(existingId = id, term = term, translation = translation)
 
