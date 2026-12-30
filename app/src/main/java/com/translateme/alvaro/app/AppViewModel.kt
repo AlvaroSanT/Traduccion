@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.account.AppState
 import com.translateme.alvaro.domain.account.ObserveAppState
+import com.translateme.alvaro.domain.common.ApplicationScope
+import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -32,6 +35,8 @@ class AppViewModel
     @Inject
     constructor(
         observeAppState: ObserveAppState,
+        private val confirmDeletions: ConfirmDeletions,
+        @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         val uiState: StateFlow<AppUiState> =
             observeAppState()
@@ -39,6 +44,9 @@ class AppViewModel
                 // El error ya está informado: se conserva lo que se veía. Si aún no se veía nada, el login.
                 .catch { if (isLoading()) emit(AppUiState.SignedOut) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), AppUiState.Loading)
+
+        /** Se ha salido de Vocabulario: ya no se puede deshacer lo borrado. */
+        fun onVocabularyLeft() = Unit
 
         private fun isLoading() = uiState.value == AppUiState.Loading
 

@@ -12,6 +12,7 @@ import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import javax.inject.Inject
@@ -72,6 +73,21 @@ internal class RoomVocabularyRepository
                 wordDao.update(word.withSrs(srs).copy(pendingRevision = idGenerator.newId()))
             }
         }
+
+        override suspend fun markForDeletion(
+            userId: String,
+            id: String,
+            now: Instant,
+        ) = Unit
+
+        override fun observePendingDeletionCount(userId: String): Flow<Int> = flowOf(0)
+
+        override suspend fun undoDeletions(userId: String) = Unit
+
+        override suspend fun confirmDeletions(
+            userId: String,
+            now: Instant,
+        ) = Unit
 
         private companion object {
             /** Lo que devuelve Room por cada fila que ya existía. */

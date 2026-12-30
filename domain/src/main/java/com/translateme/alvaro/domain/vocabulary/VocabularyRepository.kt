@@ -4,6 +4,7 @@ import com.translateme.alvaro.domain.srs.QueueCandidate
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 /** Las palabras del dispositivo. Todo se pide para un usuario: nunca devuelve las de otro. */
 interface VocabularyRepository {
@@ -50,5 +51,27 @@ interface VocabularyRepository {
         userId: String,
         reviews: List<ReviewLog>,
         srsAfter: (Word, List<ReviewLog>) -> SrsState,
+    )
+
+    /**
+     * Deja pendiente el borrado de una palabra: ninguna otra función la devuelve ni la cambia, pero su
+     * historial se conserva. Si [getWord] no la devolvería, no hace nada.
+     */
+    suspend fun markForDeletion(
+        userId: String,
+        id: String,
+        now: Instant,
+    )
+
+    /** Cuántas palabras tienen el borrado pendiente, de todos los idiomas. */
+    fun observePendingDeletionCount(userId: String): Flow<Int>
+
+    /** Las palabras con el borrado pendiente vuelven a estar como antes. */
+    suspend fun undoDeletions(userId: String)
+
+    /** Borra del todo, con sus repasos, las palabras con el borrado pendiente. Todas o ninguna. */
+    suspend fun confirmDeletions(
+        userId: String,
+        now: Instant,
     )
 }

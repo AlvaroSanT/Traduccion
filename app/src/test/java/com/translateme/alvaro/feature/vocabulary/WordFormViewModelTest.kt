@@ -9,6 +9,7 @@ import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.vocabulary.AddWord
+import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
@@ -47,6 +48,7 @@ class WordFormViewModelTest {
 
     /** Lo que pasa antes de guardar los cambios de una palabra. */
     private var onUpdate: suspend () -> Unit = {}
+    private var onDelete: suspend () -> Unit = {}
 
     @Test
     fun `empieza vacio y sin poder guardar`() =
@@ -337,6 +339,48 @@ class WordFormViewModelTest {
             assertEquals("desvío", viewModel.translationField.text.toString())
         }
 
+    @Test
+    fun `Borrar deja el borrado pendiente y pide cerrar, aunque haya cambios sin guardar`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "desvío")
+
+            viewModel.onEvent(WordFormEvent.DeleteClicked)
+            runCurrent()
+
+            assertEquals(WordFormResult.Close, viewModel.uiState.value.result)
+            assertFalse(viewModel.uiState.value.canSave)
+            assertEquals(emptyList<Word>(), saved())
+            vocabulary.undoDeletions("guest")
+            assertEquals(listOf("rodeo"), saved().map { it.translation })
+        }
+
+    @Test
+    fun `mientras se borra no se guarda ni se borra otra vez, y si falla avisa y sigue abierto`() =
+        runTest {
+            val deleting = CompletableDeferred<Unit>()
+            var deletions = 0
+            onDelete = {
+                deletions++
+                deleting.await()
+                throw IllegalStateException()
+            }
+            val viewModel = collected(editing())
+            write(viewModel.translationField, "desvío")
+
+            repeat(2) { viewModel.onEvent(WordFormEvent.DeleteClicked) }
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            runCurrent()
+            assertFalse(viewModel.uiState.value.canSave)
+            assertEquals(1, deletions)
+
+            deleting.complete(Unit)
+            runCurrent()
+            val expected = WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN, canSave = true, saveFailed = true)
+            assertEquals(expected, viewModel.uiState.value)
+            assertEquals(listOf("rodeo"), saved().map { it.translation })
+        }
+
     private suspend fun editing(): WordFormViewModel {
         givenWord(id = "1", term = "Umweg", translation = "rodeo", partOfSpeech = PartOfSpeech.NOUN)
         return viewModel(wordId = "1")
@@ -370,12 +414,22 @@ class WordFormViewModelTest {
                     onUpdate()
                     return vocabulary.updateWord(userId, word)
                 }
+
+                override suspend fun markForDeletion(
+                    userId: String,
+                    id: String,
+                    now: Instant,
+                ) {
+                    onDelete()
+                    vocabulary.markForDeletion(userId, id, now)
+                }
             }
         val reporter = FakeErrorReporter()
         val addWord =
             AddWord(accounts, languages, repository, { Locale.forLanguageTag("es") }, { "id" }, Clock.systemUTC(), reporter)
         val updateWord = UpdateWord(accounts, repository, { Locale.forLanguageTag("es") }, Clock.systemUTC(), reporter)
-        return WordFormViewModel(wordId, addWord, updateWord, GetWord(accounts, repository, reporter), SavedStateHandle())
+        val deleteWord = DeleteWord(accounts, repository, Clock.systemUTC(), reporter)
+        return WordFormViewModel(wordId, addWord, updateWord, GetWord(accounts, repository, reporter), deleteWord, SavedStateHandle())
     }
 
     private fun filled() =

@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
 import androidx.lifecycle.viewmodel.compose.saveable
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.AddWordResult
+import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FieldProblem
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
@@ -73,6 +74,9 @@ sealed interface WordFormEvent {
 
     data object SaveClicked : WordFormEvent
 
+    /** Solo al editar. */
+    data object DeleteClicked : WordFormEvent
+
     /** La X, atrás o deslizar el sheet. */
     data object CloseRequested : WordFormEvent
 
@@ -93,6 +97,7 @@ class WordFormViewModel
         private val addWord: AddWord,
         private val updateWord: UpdateWord,
         private val getWord: GetWord,
+        private val deleteWord: DeleteWord,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {
         val termField = savedState.saveable("term", saver = TextFieldState.Saver, init = ::TextFieldState)
@@ -127,6 +132,9 @@ class WordFormViewModel
 
                 WordFormEvent.SaveClicked -> {
                     save()
+                }
+
+                WordFormEvent.DeleteClicked -> {
                 }
 
                 WordFormEvent.CloseRequested -> {

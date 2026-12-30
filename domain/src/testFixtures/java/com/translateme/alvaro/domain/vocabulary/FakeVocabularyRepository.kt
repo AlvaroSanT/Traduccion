@@ -7,8 +7,10 @@ import com.translateme.alvaro.domain.srs.SrsState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.time.Instant
 
 /** Guarda las palabras en memoria. A diferencia del real, no comprueba que exista el idioma de estudio. */
 class FakeVocabularyRepository : VocabularyRepository {
@@ -84,5 +86,21 @@ class FakeVocabularyRepository : VocabularyRepository {
         savedReviews = newReviews
     }
 
+    override suspend fun markForDeletion(
+        userId: String,
+        id: String,
+        now: Instant,
+    ) = Unit
+
+    override fun observePendingDeletionCount(userId: String): Flow<Int> = flowOf(0)
+
+    override suspend fun undoDeletions(userId: String) = Unit
+
+    override suspend fun confirmDeletions(
+        userId: String,
+        now: Instant,
+    ) = Unit
+
+    /** Como si se borrara en otro dispositivo. */
     fun deleteWord(id: String) = words.update { all -> all.filterNot { it.word.id == id } }
 }

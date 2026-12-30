@@ -9,6 +9,7 @@ import com.translateme.alvaro.domain.account.AppState
 import com.translateme.alvaro.domain.account.ObserveAppState
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +23,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.time.Clock
 import java.time.Instant
 
 /** Cerrar la app y volver a abrirla sin red, con Room y DataStore en ficheros de verdad. */
@@ -101,6 +103,7 @@ class KeepSessionTest {
         val languages: LanguageRepository,
     ) {
         /** El primero es el que quita la splash: si no fuera el definitivo, se vería otra pantalla un momento. */
-        suspend fun firstState(): AppState = ObserveAppState(accounts, languages, FakeErrorReporter())().first()
+        suspend fun firstState(): AppState =
+            ObserveAppState(accounts, languages, FakeVocabularyRepository(), Clock.systemUTC(), FakeErrorReporter())().first()
     }
 }

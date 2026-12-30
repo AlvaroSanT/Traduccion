@@ -1,17 +1,24 @@
 package com.translateme.alvaro.data.vocabulary
 
+import androidx.room3.useReaderConnection
+import androidx.sqlite.SQLiteStatement
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.data.local.UserEntity
+import com.translateme.alvaro.data.local.WordEntity
 import com.translateme.alvaro.data.local.inMemoryDatabase
 import com.translateme.alvaro.domain.game.GameMode
+import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepositoryContract
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -135,6 +142,131 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
             assertEquals(listOf("1"), repository.getQueueCandidates("ana", "de").map { it.word.id })
         }
 
+    @Test
+    fun `mientras se puede deshacer no se marca nada para subir, y al deshacer queda igual que antes`() =
+        runTest {
+            givenSyncedWord("1")
+            val saved = checkNotNull(database.wordDao().get("ana", "1"))
+
+            repository.markForDeletion("ana", "1", deletedAt)
+            assertEquals(saved.copy(pendingDeletionAt = deletedAt.toEpochMilli()), rawWord("1"))
+
+            repository.undoDeletions("ana")
+            assertEquals(saved, rawWord("1"))
+        }
+
+    @Test
+    fun `M11 un borrado definitivo deja la palabra sin textos ni repasos y marcada para subir`() =
+        runTest {
+            givenSyncedWord("1")
+            givenSyncedWord("2")
+            repository.addReviews("ana", listOf(review("r1", "1"), review("r2", "2"))) { word, _ -> word.srs }
+            val saved = checkNotNull(rawWord("1"))
+            listOf("1", "2").forEach { repository.markForDeletion("ana", it, deletedAt.minusSeconds(5)) }
+
+            // Como tras morir el proceso: otro repositorio sobre la misma base de datos.
+            val afterRestart =
+                RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "nueva-${++lastRevision}" }
+            afterRestart.confirmDeletions("ana", deletedAt)
+
+            val tombstone = checkNotNull(rawWord("1"))
+            assertEquals(
+                saved.copy(
+                    term = "",
+                    normalizedTerm = "",
+                    searchTerm = "",
+                    translation = "",
+                    normalizedTranslation = "",
+                    partOfSpeech = null,
+                    updatedAt = deletedAt.toEpochMilli(),
+                    deletedAt = deletedAt.toEpochMilli(),
+                    isContentDirty = true,
+                    pendingRevision = tombstone.pendingRevision,
+                ),
+                tombstone,
+            )
+            assertEquals("subida", tombstone.remoteRevision)
+            assertTrue(tombstone.pendingRevision.orEmpty().startsWith("nueva-"))
+            assertNotEquals(tombstone.pendingRevision, rawWord("2")?.pendingRevision)
+            // `getForWord` no devuelve los repasos de las borradas.
+            database.wordDao().update(saved)
+            assertEquals(emptyList<ReviewLog>(), savedReviews("ana", "1"))
+        }
+
+    @Test
+    fun `las palabras de un invitado se borran del todo`() =
+        runTest {
+            database.userDao().insert(UserEntity("ana", isGuest = true))
+            createdUsers += "ana"
+            givenStudyLanguage("ana", "de")
+            listOf("1", "2").forEach { repository.addWord("ana", word(id = it)) }
+            repository.addReviews("ana", listOf(review("r1", "1"))) { word, _ -> word.srs }
+            repository.markForDeletion("ana", "1", deletedAt)
+
+            repository.confirmDeletions("ana", deletedAt)
+
+            assertNull(rawWord("1"))
+            assertEquals(word(id = "2"), repository.getWord("ana", "2"))
+        }
+
+    @Test
+    fun `una pendiente que se borra en otro dispositivo ni se recupera ni se vuelve a subir`() =
+        runTest {
+            givenSyncedWord("1")
+            repository.markForDeletion("ana", "1", deletedAt)
+            val remote = checkNotNull(rawWord("1")).copy(term = "", deletedAt = 5)
+            database.wordDao().update(remote)
+
+            assertEquals(0, repository.observePendingDeletionCount("ana").first())
+            repository.undoDeletions("ana")
+            assertNull(repository.getWord("ana", "1"))
+            repository.confirmDeletions("ana", deletedAt)
+
+            assertEquals(5L, rawWord("1")?.deletedAt)
+            assertNull(rawWord("1")?.pendingRevision)
+        }
+
+    private val deletedAt = Instant.parse("2026-01-06T10:00:00Z")
+
+    /** La fila tal cual, también si está borrada. */
+    private suspend fun rawWord(id: String): WordEntity? =
+        database.useReaderConnection { connection ->
+            connection.usePrepared("SELECT * FROM words WHERE id = '$id'") { if (it.step()) it.toWord() else null }
+        }
+
+    private fun SQLiteStatement.toWord(): WordEntity {
+        val columns = List(getColumnCount()) { getColumnName(it) }
+
+        fun text(name: String) = columns.indexOf(name).let { if (isNull(it)) null else getText(it) }
+
+        fun long(name: String) = text(name)?.toLong()
+        return WordEntity(
+            id = checkNotNull(text("id")),
+            userId = checkNotNull(text("userId")),
+            languageCode = checkNotNull(text("languageCode")),
+            term = checkNotNull(text("term")),
+            normalizedTerm = checkNotNull(text("normalizedTerm")),
+            searchTerm = checkNotNull(text("searchTerm")),
+            translation = checkNotNull(text("translation")),
+            normalizedTranslation = checkNotNull(text("normalizedTranslation")),
+            partOfSpeech = text("partOfSpeech")?.let(PartOfSpeech::valueOf),
+            createdAt = checkNotNull(long("createdAt")),
+            updatedAt = checkNotNull(long("updatedAt")),
+            deletedAt = long("deletedAt"),
+            pendingDeletionAt = long("pendingDeletionAt"),
+            isContentDirty = long("isContentDirty") == 1L,
+            remoteRevision = text("remoteRevision"),
+            pendingRevision = text("pendingRevision"),
+            due = checkNotNull(long("due")),
+            lastReviewAt = long("lastReviewAt"),
+            stability = checkNotNull(text("stability")).toDouble(),
+            difficulty = checkNotNull(text("difficulty")).toDouble(),
+            reps = checkNotNull(long("reps")).toInt(),
+            lapses = checkNotNull(long("lapses")).toInt(),
+            fsrsState = FsrsState.valueOf(checkNotNull(text("fsrsState"))),
+        )
+    }
+
     /** Una palabra de Ana que ya está en la nube, sin nada pendiente. */
     private suspend fun givenSyncedWord(id: String) {
         givenStudyLanguage("ana", "de")
@@ -161,7 +293,7 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
         languageCode: String,
     ) {
         if (createdUsers.add(userId)) database.userDao().insert(UserEntity(userId, isGuest = false))
-        database.studyLanguageDao().insert(
+        database.studyLanguageDao().insertIfMissing(
             StudyLanguageEntity(
                 userId = userId,
                 languageCode = languageCode,

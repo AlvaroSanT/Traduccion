@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -190,6 +191,21 @@ class WordFormScreenTest {
         compose.onNodeWithText("Editar palabra").assertIsDisplayed()
         compose.onNodeWithText("Nueva palabra").assertDoesNotExist()
         field("Término").assertIsNotFocused()
+    }
+
+    @Test
+    fun `Borrar solo esta al editar, y avisa al tocarlo`() {
+        show()
+        compose.onNodeWithContentDescription("Borrar").assertDoesNotExist()
+
+        state = WordFormUiState(isEditing = true)
+        compose
+            .onNodeWithContentDescription("Borrar")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(listOf<WordFormEvent>(WordFormEvent.DeleteClicked), events)
     }
 
     @Test

@@ -6,8 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -25,10 +27,14 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.translateme.alvaro.domain.account.FakeAccountRepository
@@ -36,9 +42,13 @@ import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
+import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.ObservePendingDeletionCount
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UndoDeletions
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.home.HomeScreen
 import com.translateme.alvaro.feature.home.HomeUiState
@@ -48,6 +58,8 @@ import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 import com.translateme.alvaro.ui.theme.AppTheme
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -56,6 +68,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Clock
 import java.time.Instant
 import java.util.Locale
 
@@ -276,6 +289,127 @@ class VocabularyScreenTest {
     }
 
     @Test
+    fun `deslizar una palabra de derecha a izquierda la borra`() {
+        show()
+
+        wordNode(2).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+
+        assertEquals(listOf<VocabularyEvent>(VocabularyEvent.WordSwiped("2")), events)
+        assertEquals(emptyList<String>(), clicks)
+    }
+
+    @Test
+    fun `deslizar al reves o menos del 40 por ciento no borra, y la palabra vuelve a su sitio`() {
+        show()
+        val before = wordNode(2).getUnclippedBoundsInRoot()
+
+        wordNode(2).performTouchInput { swipeRight() }
+        // Despacio, para que no cuente la velocidad.
+        wordNode(2).performTouchInput { swipe(center, center - Offset(width * 0.3f, 0f), durationMillis = 5_000) }
+        compose.waitForIdle()
+
+        assertEquals(emptyList<VocabularyEvent>(), events)
+        assertEquals(before, wordNode(2).getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class)
+    fun `una palabra se puede borrar desde las acciones de TalkBack`() {
+        show()
+
+        wordNode(2).performCustomAccessibilityActionWithLabel("Borrar")
+
+        assertEquals(listOf<VocabularyEvent>(VocabularyEvent.WordSwiped("2")), events)
+    }
+
+    @Test
+    fun `una palabra que vuelve al deshacer se ve en su sitio`() {
+        show()
+        val before = state
+        val bounds = wordNode(2).getUnclippedBoundsInRoot()
+        wordNode(2).performTouchInput { swipeLeft() }
+        val rest = (before.content as VocabularyContent.Words).items.filterNot { it.id == "2" }
+        state = before.copy(content = VocabularyContent.Words(rest.toImmutableList()), pendingDeletionCount = 1)
+        compose.waitForIdle()
+        wordNode(2).assertDoesNotExist()
+
+        state = before
+        compose.waitForIdle()
+
+        wordNode(2).assertIsDisplayed()
+        assertEquals(bounds, wordNode(2).getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun `si no se ha podido borrar la palabra vuelve a su sitio`() {
+        show()
+        val bounds = wordNode(2).getUnclippedBoundsInRoot()
+        wordNode(2).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+
+        state = state.copy(errorMessage = VocabularyError.UNEXPECTED)
+        compose.waitForIdle()
+
+        assertEquals(bounds, wordNode(2).getUnclippedBoundsInRoot())
+    }
+
+    @Test
+    fun `al borrar se ve el aviso, y Deshacer avisa sin hacerlo definitivo`() {
+        show()
+        state = state.copy(pendingDeletionCount = 1)
+        compose.onNodeWithText("Palabra borrada").assertIsDisplayed()
+
+        compose.onNodeWithText("Deshacer").assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf<VocabularyEvent>(VocabularyEvent.UndoDeletionClicked), events)
+        compose.onNodeWithText("Palabra borrada").assertDoesNotExist()
+    }
+
+    @Test
+    fun `al borrar otra cambia el aviso y el tiempo vuelve a empezar`() {
+        show()
+        state = state.copy(pendingDeletionCount = 1)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(8_000)
+
+        state = state.copy(pendingDeletionCount = 2)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(8_000)
+
+        compose.onNodeWithText("2 palabras borradas").assertIsDisplayed()
+        compose.onNodeWithText("Palabra borrada").assertDoesNotExist()
+        assertEquals(emptyList<VocabularyEvent>(), events)
+
+        compose.mainClock.advanceTimeBy(5_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("2 palabras borradas").assertDoesNotExist()
+        assertEquals(listOf<VocabularyEvent>(VocabularyEvent.DeletionSnackbarDismissed), events)
+    }
+
+    @Test
+    fun `al recrear la pantalla el aviso sigue y el borrado no es definitivo`() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { Screen() }
+        state = state.copy(pendingDeletionCount = 1)
+        compose.onNodeWithText("Palabra borrada").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Palabra borrada").assertIsDisplayed()
+        assertEquals(emptyList<VocabularyEvent>(), events)
+    }
+
+    @Test
+    fun `al borrar la ultima palabra se ve el vocabulario vacio con el aviso`() {
+        state = VocabularyUiState(german, VocabularyContent.Empty, pendingDeletionCount = 1)
+        show()
+
+        listOf(EMPTY, "Palabra borrada", "Deshacer").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+    }
+
+    @Test
     fun `TalkBack anuncia el destino`() {
         show()
 
@@ -290,8 +424,13 @@ class VocabularyScreenTest {
         val viewModel =
             VocabularyViewModel(
                 ObserveVocabulary(accounts, languages, vocabulary, FakeErrorReporter()),
+                ObservePendingDeletionCount(accounts, vocabulary, FakeErrorReporter()),
+                DeleteWord(accounts, vocabulary, Clock.systemUTC(), FakeErrorReporter()),
+                UndoDeletions(accounts, vocabulary, FakeErrorReporter()),
+                ConfirmDeletions(accounts, vocabulary, Clock.systemUTC(), FakeErrorReporter()),
                 SrsConfig(),
                 { Locale.forLanguageTag("es") },
+                CoroutineScope(Dispatchers.Unconfined),
             )
         var isEmpty = false
         compose.setContent {
@@ -332,6 +471,8 @@ class VocabularyScreenTest {
         assertEquals(home.top.value, vocabulary.top.value, 1f)
         assertEquals(home.bottom.value, vocabulary.bottom.value, 1f)
     }
+
+    private fun wordNode(number: Int) = compose.onNodeWithText("palabra$number, word", substring = true)
 
     private fun words(count: Int) = VocabularyContent.Words(List(count, ::item).toImmutableList())
 

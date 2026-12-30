@@ -46,6 +46,7 @@ fun MainNavigation(
     userMessages: UserMessages,
     backStacks: MainBackStacks = rememberMainBackStacks(),
     isVocabularyEmpty: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    onVocabularyLeft: () -> Unit = {},
     entryProvider: (NavKey, SnackbarHostState) -> NavEntry<NavKey> = { key, state ->
         mainEntry(key, state, backStacks, userMessages, onVocabularyEmptyChange = { isVocabularyEmpty.value = it })
     },

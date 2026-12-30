@@ -3,12 +3,14 @@ package com.translateme.alvaro.domain.account
 import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.reportUnexpected
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import java.time.Clock
 import javax.inject.Inject
 
 class ObserveAppState
@@ -16,6 +18,8 @@ class ObserveAppState
     constructor(
         private val accounts: AccountRepository,
         private val languages: LanguageRepository,
+        private val vocabulary: VocabularyRepository,
+        private val clock: Clock,
         private val errorReporter: ErrorReporter,
     ) {
         @OptIn(ExperimentalCoroutinesApi::class)
