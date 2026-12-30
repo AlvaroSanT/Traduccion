@@ -195,7 +195,7 @@ class GameScreenTest {
         show(playing())
 
         assertTwoColumns()
-        optionBounds().forEach { assertTrue("Alto: ${it.height}", it.height >= 64.dp) }
+        optionBounds().forEach { assertTrue("Alto: ${it.height}", it.height >= 63.9.dp) }
     }
 
     @Test

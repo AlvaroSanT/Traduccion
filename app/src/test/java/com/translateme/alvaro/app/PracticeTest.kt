@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
+import com.translateme.alvaro.IdleMainLooperRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.game.GameConfig
@@ -63,7 +64,10 @@ import kotlin.random.Random
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
 class PracticeTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val idleMainLooper = IdleMainLooperRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
