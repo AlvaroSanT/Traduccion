@@ -224,7 +224,7 @@ internal fun mainEntry(
                     viewModel = gameViewModel(key.mode),
                     onAborted = { reason ->
                         backStacks.closeGame()
-                        userMessages.send(reason.message)
+                        reason.message?.let(userMessages::send)
                     },
                     onBackClick = backStacks::closeGame,
                     snackbarHostState = snackbarHostState,
@@ -247,9 +247,11 @@ internal fun mainEntry(
         }
     }
 
-private val AbortReason.message: UserMessage
+private val AbortReason.message: UserMessage?
     get() =
         when (this) {
+            AbortReason.INTERRUPTED -> UserMessage.GameInterrupted
+            AbortReason.SUMMARY_CLOSED -> null
             AbortReason.NOT_ENOUGH_WORDS -> UserMessage.NotEnoughWords
             AbortReason.UNEXPECTED -> UserMessage.UnexpectedError
         }

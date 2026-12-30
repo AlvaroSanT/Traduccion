@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.game
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
@@ -655,6 +656,77 @@ class GameViewModelTest {
             assertEquals(1, viewModel.finished.summary.correct.size)
         }
 
+    @Test
+    fun `G17 si el proceso muere tras 5 respuestas, la partida se ha interrumpido y no se guarda nada`() =
+        runTest {
+            givenWords(7)
+            val savedState = SavedStateHandle()
+            val viewModel = viewModel(savedState = savedState)
+            repeat(5) { answerAndPass(viewModel, isCorrect = true) }
+
+            val restored = viewModelAfterDeath(savedState)
+
+            assertEquals(GameUiState.Aborted(AbortReason.INTERRUPTED), restored.uiState.value)
+            pass(10_000)
+            assertEquals(emptyList<ReviewLog>(), words.savedReviews)
+        }
+
+    @Test
+    fun `si el proceso muere en el resumen se cierra sin decir que se ha interrumpido`() =
+        runTest {
+            givenWords(4)
+            val savedState = SavedStateHandle()
+            val viewModel = viewModel(savedState = savedState)
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+
+            val restored = viewModelAfterDeath(savedState)
+
+            assertEquals(GameUiState.Aborted(AbortReason.SUMMARY_CLOSED), restored.uiState.value)
+            assertEquals(4, words.savedReviews.size)
+        }
+
+    @Test
+    fun `si el proceso muere en el resumen sin haber podido guardar, se ha interrumpido`() =
+        runTest {
+            givenWords(4)
+            var isBroken = true
+            val savedState = SavedStateHandle()
+            val viewModel = viewModel(repository(onSave = { check(!isBroken) }), savedState = savedState)
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+            assertEquals(GameUiState.Aborted(AbortReason.INTERRUPTED), viewModelAfterDeath(savedState).uiState.value)
+
+            isBroken = false
+            viewModel.onEvent(GameEvent.RetrySaveClicked)
+
+            assertEquals(GameUiState.Aborted(AbortReason.SUMMARY_CLOSED), viewModelAfterDeath(savedState).uiState.value)
+        }
+
+    @Test
+    fun `si el proceso muere al jugar otra vez, esa partida se ha interrumpido`() =
+        runTest {
+            givenWords(4)
+            val savedState = SavedStateHandle()
+            val viewModel = viewModel(savedState = savedState)
+            repeat(4) { answerAndPass(viewModel, isCorrect = true) }
+            viewModel.onEvent(GameEvent.PlayAgainClicked)
+
+            assertEquals(GameUiState.Aborted(AbortReason.INTERRUPTED), viewModelAfterDeath(savedState).uiState.value)
+        }
+
+    @Test
+    fun `si el proceso muere antes de la primera pregunta, la partida empieza`() =
+        runTest {
+            givenWords(4)
+            val savedState = SavedStateHandle()
+            viewModel(repository(onRead = { awaitCancellation() }), savedState = savedState)
+
+            assertEquals(1, viewModelAfterDeath(savedState).playing.question.number)
+        }
+
+    /** Otro ViewModel con una copia de lo que el sistema ha guardado del primero. */
+    private fun TestScope.viewModelAfterDeath(savedState: SavedStateHandle) =
+        viewModel(savedState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) }))
+
     private suspend fun givenWords(count: Int) =
         (1..count).forEach {
             // Las nuevas salen de la más antigua a la más reciente.
@@ -687,6 +759,7 @@ class GameViewModelTest {
     private fun TestScope.viewModel(
         repository: VocabularyRepository = words,
         mode: GameMode = GameMode.SURVIVAL,
+        savedState: SavedStateHandle = SavedStateHandle(),
     ): GameViewModel {
         val accounts = FakeAccountRepository().apply { session.value = guestSession }
         val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
@@ -713,6 +786,7 @@ class GameViewModelTest {
             clock,
             { elapsed },
             CoroutineScope(dispatcher),
+            savedState,
         ).also { store.put("partida", it) }
     }
 

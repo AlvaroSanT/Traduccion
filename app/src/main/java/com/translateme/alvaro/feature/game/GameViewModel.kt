@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.game
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.common.ApplicationScope
@@ -63,13 +64,21 @@ sealed interface GameUiState {
         val saveFailed: Boolean = false,
     ) : GameUiState
 
-    /** No hay partida: la `Route` vuelve a Práctica con un aviso. */
+    /** No hay partida: la `Route` vuelve a Práctica y, si hace falta, avisa. */
     data class Aborted(
         val reason: AbortReason,
     ) : GameUiState
 }
 
-enum class AbortReason { NOT_ENOUGH_WORDS, UNEXPECTED }
+enum class AbortReason {
+    /** El sistema ha matado el proceso con una partida sin guardar. */
+    INTERRUPTED,
+
+    /** El sistema ha matado el proceso en el resumen: no se ha perdido nada, así que no hay aviso. */
+    SUMMARY_CLOSED,
+    NOT_ENOUGH_WORDS,
+    UNEXPECTED,
+}
 
 data class QuestionUi(
     val number: Int,
@@ -147,6 +156,7 @@ class GameViewModel
         private val clock: Clock,
         private val monotonicClock: MonotonicClock,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val savedState: SavedStateHandle,
     ) : ViewModel() {
         /** `null` hasta que están las preguntas. */
         private val game = MutableStateFlow<GameState?>(null)

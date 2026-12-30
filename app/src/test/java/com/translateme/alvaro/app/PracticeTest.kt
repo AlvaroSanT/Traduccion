@@ -345,6 +345,7 @@ class PracticeTest {
                                         clock,
                                         SystemClock::elapsedRealtime,
                                         CoroutineScope(Dispatchers.Unconfined),
+                                        createSavedStateHandle(),
                                     )
                                 }
                             },
