@@ -4,6 +4,7 @@ import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.catchUnexpected
 import com.translateme.alvaro.domain.common.reportUnexpected
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ class ObserveAppState
         private val accounts: AccountRepository,
         private val languages: LanguageRepository,
         private val vocabulary: VocabularyRepository,
+        private val uploads: UploadScheduler,
         private val clock: Clock,
         private val errorReporter: ErrorReporter,
     ) {
@@ -44,11 +46,17 @@ class ObserveAppState
             languages
                 .observeActiveLanguage(session.userId)
                 .map { if (it == null) AppState.NeedsLanguage else AppState.Ready }
-                .onStart { completePendingDeletions(session.userId) }
+                .onStart {
+                    completePendingDeletions(session.userId)
+                    retryUpload(session.userId)
+                }
 
         /** Si falla se informa y la app se abre igual: las palabras siguen ocultas y se intentará en el próximo arranque. */
         private suspend fun completePendingDeletions(userId: String) {
             if (!completedFor.add(userId)) return
             errorReporter.catchUnexpected(onUnexpected = {}) { vocabulary.confirmDeletions(userId, clock.instant()) }
         }
+
+        /** Tras varios intentos fallidos, el siguiente puede tardar horas: al volver a la app no se espera. */
+        private suspend fun retryUpload(userId: String) = errorReporter.catchUnexpected(onUnexpected = {}) { uploads.schedule(userId) }
     }

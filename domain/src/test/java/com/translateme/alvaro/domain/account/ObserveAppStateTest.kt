@@ -3,6 +3,8 @@ package com.translateme.alvaro.domain.account
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.sync.FakeUploadScheduler
+import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.newWord
@@ -27,6 +29,7 @@ class ObserveAppStateTest {
     private val accounts = FakeAccountRepository()
     private val languages = FakeLanguageRepository()
     private val vocabulary = FakeVocabularyRepository()
+    private val uploads = FakeUploadScheduler()
     private val reporter = FakeErrorReporter()
 
     @Test
@@ -116,6 +119,29 @@ class ObserveAppStateTest {
             assertEquals(1, reporter.reported.size)
         }
 
+    @Test
+    fun `cada vez que se abre la app se reintenta subir lo pendiente`() =
+        runTest {
+            accounts.session.value = accounts.googleSession
+            val observeAppState = observeAppState()
+
+            observeAppState().first()
+            observeAppState().first()
+
+            assertEquals(List(2) { accounts.googleSession.userId }, uploads.scheduled)
+        }
+
+    @Test
+    fun `si no se puede pedir la subida se informa y la app se abre igual`() =
+        runTest {
+            accounts.session.value = accounts.googleSession
+
+            val state = observeAppState(uploads = { throw IllegalStateException() })().first()
+
+            assertEquals(AppState.NeedsLanguage, state)
+            assertEquals(1, reporter.reported.size)
+        }
+
     private suspend fun givenPendingDeletion(id: String) {
         accounts.session.value = accounts.guestSession
         languages.selectLanguage("guest", "de", Instant.EPOCH)
@@ -126,5 +152,6 @@ class ObserveAppStateTest {
     private fun observeAppState(
         languages: LanguageRepository = this.languages,
         vocabulary: VocabularyRepository = this.vocabulary,
-    ) = ObserveAppState(accounts, languages, vocabulary, Clock.systemUTC(), reporter)
+        uploads: UploadScheduler = this.uploads,
+    ) = ObserveAppState(accounts, languages, vocabulary, uploads, Clock.systemUTC(), reporter)
 }

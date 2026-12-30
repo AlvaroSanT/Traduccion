@@ -10,6 +10,7 @@ import com.translateme.alvaro.domain.game.GameMode
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.srs.ReviewLog
+import com.translateme.alvaro.domain.sync.FakeUploadScheduler
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepositoryContract
@@ -31,9 +32,10 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
     private val database = inMemoryDatabase()
     private val createdUsers = mutableSetOf<String>()
     private var lastRevision = 0
+    private val uploads = FakeUploadScheduler()
 
     override val repository: VocabularyRepository =
-        RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "revision-${++lastRevision}" }
+        RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), uploads) { "revision-${++lastRevision}" }
 
     @After
     fun tearDown() = database.close()
@@ -49,6 +51,38 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
             assertTrue(saved.isContentDirty)
             assertEquals("revision-1", saved.pendingRevision)
             assertNull(saved.remoteRevision)
+        }
+
+    @Test
+    fun `cada cambio que hay que subir pide la subida`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val changes =
+                listOf<suspend () -> Unit>(
+                    { repository.addWord("ana", word(id = "1")) },
+                    { repository.updateWord("ana", word(id = "1", term = "Haus")) },
+                    { repository.addReviews("ana", listOf(review("r1", "1"))) { word, _ -> word.srs } },
+                    // Lo que tuviera sin subir ha esperado a que se decidiera el borrado.
+                    { repository.undoDeletions("ana") },
+                    { repository.confirmDeletions("ana", deletedAt) },
+                    { repository.deleteVocabulary("ana", "de", deletedAt) },
+                )
+
+            changes.forEachIndexed { index, change ->
+                change()
+                assertEquals("Cambio $index", List(index + 1) { "ana" }, uploads.scheduled)
+            }
+        }
+
+    @Test
+    fun `mientras el borrado se puede deshacer no se pide ninguna subida`() =
+        runTest {
+            givenSyncedWord("1")
+            val before = uploads.scheduled.size
+
+            repository.markForDeletion("ana", "1", deletedAt)
+
+            assertEquals(before, uploads.scheduled.size)
         }
 
     @Test
@@ -166,7 +200,7 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
 
             // Como tras morir el proceso: otro repositorio sobre la misma base de datos.
             val afterRestart =
-                RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "nueva-${++lastRevision}" }
+                RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao(), uploads) { "nueva-${++lastRevision}" }
             afterRestart.confirmDeletions("ana", deletedAt)
 
             val tombstone = checkNotNull(rawWord("1"))

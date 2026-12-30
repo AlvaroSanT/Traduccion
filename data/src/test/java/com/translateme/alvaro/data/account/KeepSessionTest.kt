@@ -9,6 +9,7 @@ import com.translateme.alvaro.domain.account.AppState
 import com.translateme.alvaro.domain.account.ObserveAppState
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.sync.FakeUploadScheduler
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +103,7 @@ class KeepSessionTest {
         try {
             OpenApp(
                 FirebaseAccountRepository(auth, database.userDao()),
-                RoomLanguageRepository(database.studyLanguageDao(), preferences),
+                RoomLanguageRepository(database.studyLanguageDao(), preferences, FakeUploadScheduler()),
             ).use()
         } finally {
             // Hasta que no se sueltan los ficheros, no se pueden volver a abrir.
@@ -117,6 +118,13 @@ class KeepSessionTest {
     ) {
         /** El primero es el que quita la splash: si no fuera el definitivo, se vería otra pantalla un momento. */
         suspend fun firstState(): AppState =
-            ObserveAppState(accounts, languages, FakeVocabularyRepository(), Clock.systemUTC(), FakeErrorReporter())().first()
+            ObserveAppState(
+                accounts,
+                languages,
+                FakeVocabularyRepository(),
+                FakeUploadScheduler(),
+                Clock.systemUTC(),
+                FakeErrorReporter(),
+            )().first()
     }
 }
