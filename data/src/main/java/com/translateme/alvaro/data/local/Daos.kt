@@ -52,7 +52,21 @@ internal interface StudyLanguageDao {
 
     @Query("SELECT * FROM study_languages WHERE userId = :userId")
     fun observeAll(userId: String): Flow<List<StudyLanguageEntity>>
+
+    /** Sus idiomas, también los que no tienen palabras. No cuenta las borradas ni las pendientes de borrar. */
+    @Query(
+        "SELECT study_languages.languageCode, COUNT(words.id) AS wordCount FROM study_languages " +
+            "LEFT JOIN words ON words.userId = study_languages.userId AND words.languageCode = study_languages.languageCode " +
+            "AND words.deletedAt IS NULL AND words.pendingDeletionAt IS NULL " +
+            "WHERE study_languages.userId = :userId GROUP BY study_languages.languageCode",
+    )
+    fun observeWordCounts(userId: String): Flow<List<LanguageWordCount>>
 }
+
+internal data class LanguageWordCount(
+    val languageCode: String,
+    val wordCount: Int,
+)
 
 @Dao
 internal interface WordDao {

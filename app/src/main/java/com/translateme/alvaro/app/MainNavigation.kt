@@ -25,6 +25,8 @@ import com.translateme.alvaro.feature.game.AbortReason
 import com.translateme.alvaro.feature.game.GameRoute
 import com.translateme.alvaro.feature.game.GameViewModel
 import com.translateme.alvaro.feature.home.HomeRoute
+import com.translateme.alvaro.feature.language.LanguagePickerRoute
+import com.translateme.alvaro.feature.language.LanguagePickerViewModel
 import com.translateme.alvaro.feature.practice.PracticeRoute
 import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.profile.ProfileRoute
@@ -78,7 +80,7 @@ fun MainNavigation(
                             rememberSaveableStateHolderNavEntryDecorator(),
                             rememberViewModelStoreNavEntryDecorator(),
                         ),
-                    entryProvider = { entryProvider(it, snackbarHostState) },
+                    entryProvider = { entryProvider(it, snackbarHostState).markMainNavigation(it) },
                 )
             }
         }
@@ -95,10 +97,18 @@ fun MainNavigation(
                 remember(layout, isVocabularyEmpty) {
                     listOf(TwoPaneSceneStrategy(layout) { isVocabularyEmpty.value }, BottomSheetSceneStrategy(layout))
                 },
+            sceneDecoratorStrategies = remember { listOf(MainNavigationSceneDecorator()) },
             onBack = backStacks::goBack,
         )
     }
 }
+
+private fun NavEntry<NavKey>.markMainNavigation(key: NavKey): NavEntry<NavKey> =
+    if (key.showsMainNavigation) {
+        NavEntry(key, contentKey, metadata + MainNavigationSceneDecorator.mainNavigation()) { Content() }
+    } else {
+        this
+    }
 
 /** Vocabulario queda debajo de los demás destinos: es a donde vuelve atrás. */
 private fun visibleEntries(
@@ -152,6 +162,7 @@ internal fun mainEntry(
     gameViewModel: @Composable (GameMode) -> GameViewModel = { mode ->
         hiltViewModel<GameViewModel, GameViewModel.Factory> { it.create(mode) }
     },
+    languagePickerViewModel: @Composable (isFirstTime: Boolean) -> LanguagePickerViewModel = { hiltLanguagePickerViewModel(it) },
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
@@ -160,17 +171,23 @@ internal fun mainEntry(
 
         VocabularyKey -> {
             NavEntry(key, metadata = TwoPaneSceneStrategy.list()) {
-                // Cambiar de idioma llega con su pantalla: US-31.
                 VocabularyRoute(
                     viewModel = vocabularyViewModel(),
                     onEmptyChange = onVocabularyEmptyChange,
-                    onLanguageClick = {},
+                    onLanguageClick = backStacks::openLanguagePicker,
                     onAddClick = backStacks::openWordForm,
                     onWordClick = backStacks::openWord,
                     onDeleteWord = backStacks::closeWord,
                     selectedWordId = (backStacks.visibleKey as? WordFormKey)?.wordId,
                     snackbarHostState = snackbarHostState,
                 )
+            }
+        }
+
+        is LanguagePickerKey -> {
+            NavEntry(key) {
+                val close = backStacks::closeLanguagePicker
+                LanguagePickerRoute(languagePickerViewModel(key.isFirstTime), onBackClick = close, onFinished = close, snackbarHostState)
             }
         }
 

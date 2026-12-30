@@ -62,6 +62,19 @@ class KeepSessionTest {
         }
 
     @Test
+    fun `el ultimo idioma elegido sigue siendo el activo al volver a abrir la app`() =
+        runTest {
+            openApp(user = null) {
+                accounts.signInAsGuest()
+                listOf("de", "fr", "it", "fr").forEach { languages.selectLanguage("invitado", it, Instant.EPOCH) }
+            }
+
+            openApp(AuthUser("invitado", isAnonymous = true), isOffline = true) {
+                assertEquals("fr", languages.observeActiveLanguage("invitado").first())
+            }
+        }
+
+    @Test
     fun `un invitado que cerro la app sin elegir idioma pasa a elegirlo`() =
         runTest {
             openApp(user = null) { accounts.signInAsGuest() }

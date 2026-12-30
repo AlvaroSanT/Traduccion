@@ -31,6 +31,9 @@ export function claims(changes: Record<string, unknown> = {}) {
   };
 }
 
+/** Lo que lleva el token de quien ha entrado con Google. Sin esto es un invitado. */
+export const GOOGLE = { firebase: { identities: { "google.com": ["1"] } } };
+
 export function token(changes: Record<string, unknown> = {}, signedByOther = false) {
   return new SignJWT(claims(changes))
     .setProtectedHeader({ alg: "RS256", kid: "k1" })

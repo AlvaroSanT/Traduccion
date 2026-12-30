@@ -34,6 +34,7 @@ import com.translateme.alvaro.ui.components.DueWordsCard
 import com.translateme.alvaro.ui.components.FullScreenLoading
 import com.translateme.alvaro.ui.components.GameModeCard
 import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.MainNavigationArea
 import com.translateme.alvaro.ui.components.MissingWordsCard
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
@@ -131,17 +132,23 @@ private fun Preview(
     missingWords: Int,
 ) = AppTheme {
     AppScaffold(selected = PracticeKey, isNavigationVisible = true, onSelect = {}) {
-        PracticeScreen(
-            state =
-                PracticeUiState(
-                    isLoading = false,
-                    dueCount = dueCount,
-                    missingWords = missingWords,
-                    modes = persistentListOf(GameModeUi.Survival(lives = 3), GameModeUi.TimeAttack(initialSeconds = 15, bonusSeconds = 3)),
-                ),
-            onModeClick = {},
-            onAddWordsClick = {},
-            snackbarHostState = remember { SnackbarHostState() },
-        )
+        MainNavigationArea {
+            PracticeScreen(
+                state =
+                    PracticeUiState(
+                        isLoading = false,
+                        dueCount = dueCount,
+                        missingWords = missingWords,
+                        modes =
+                            persistentListOf(
+                                GameModeUi.Survival(lives = 3),
+                                GameModeUi.TimeAttack(initialSeconds = 15, bonusSeconds = 3),
+                            ),
+                    ),
+                onModeClick = {},
+                onAddWordsClick = {},
+                snackbarHostState = remember { SnackbarHostState() },
+            )
+        }
     }
 }

@@ -21,14 +21,21 @@ async function firebaseKeys(): Promise<KeySet> {
   return keys;
 }
 
+export interface User {
+  uid: string;
+  /** Sin identidad de Google, igual que en las reglas de Firestore. */
+  isGuest: boolean;
+}
+
 /**
- * Si la petición lleva un ID token de Firebase válido para el proyecto.
+ * De quién es el ID token de Firebase de la petición, o `undefined` si no es válido para el
+ * proyecto.
  *
  * Lanza una excepción si no se puede saber, porque no hay claves con las que comprobarlo.
  */
-export async function isAuthenticated(request: Request, projectId: string): Promise<boolean> {
+export async function authenticate(request: Request, projectId: string): Promise<User | undefined> {
   const token = /^Bearer (\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
-  if (!token) return false;
+  if (!token) return undefined;
   const keys = await firebaseKeys();
   try {
     const { payload } = await jwtVerify(token, keys, {
@@ -39,9 +46,13 @@ export async function isAuthenticated(request: Request, projectId: string): Prom
       clockTolerance: CLOCK_TOLERANCE_SECONDS,
     });
     const latest = Date.now() / 1000 + CLOCK_TOLERANCE_SECONDS;
-    return payload.sub !== "" && isPast(payload.iat, latest) && isPast(payload.auth_time, latest);
+    if (!payload.sub || !isPast(payload.iat, latest) || !isPast(payload.auth_time, latest)) {
+      return undefined;
+    }
+    const firebase = payload.firebase as { identities?: Record<string, unknown> } | undefined;
+    return { uid: payload.sub, isGuest: firebase?.identities?.["google.com"] === undefined };
   } catch (error) {
-    if (error instanceof errors.JOSEError) return false;
+    if (error instanceof errors.JOSEError) return undefined;
     throw error;
   }
 }
