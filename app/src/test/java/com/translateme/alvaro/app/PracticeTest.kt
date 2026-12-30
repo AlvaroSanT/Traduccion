@@ -239,6 +239,7 @@ class PracticeTest {
     fun `G8 y G8b en Contrarreloj el tiempo corre en segundo plano, y si se acaba se ve el resumen al volver`() {
         openPractice(*translations, sameTerm = false)
         compose.onNodeWithText("Contrarreloj").performClick()
+        compose.onNodeWithText("15 s").assertIsDisplayed()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
 
         leaveAndReturn(Duration.ofSeconds(4))

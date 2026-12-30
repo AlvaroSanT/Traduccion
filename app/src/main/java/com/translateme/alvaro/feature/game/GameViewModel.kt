@@ -30,7 +30,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +38,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 
 sealed interface GameUiState {
@@ -156,6 +156,9 @@ class GameViewModel
         /** Sin búfer: solo se atiende un toque mientras se espera. */
         private val saveRetries = Channel<Unit>(Channel.RENDEZVOUS)
 
+        /** Avisa a la espera en curso de que calcule otra vez lo que falta. */
+        private val clockChecks = Channel<Unit>(Channel.CONFLATED)
+
         /** Sigue en marcha durante el resumen. */
         private var gameJob = launchGame()
 
@@ -167,7 +170,7 @@ class GameViewModel
                 GameEvent.SurrenderDismissed -> showSurrenderDialog(false)
                 GameEvent.PlayAgainClicked -> playAgain()
                 GameEvent.RetrySaveClicked -> saveRetries.trySend(Unit)
-                GameEvent.ReturnedToForeground -> Unit
+                GameEvent.ReturnedToForeground -> checkClock()
             }
         }
 
@@ -197,6 +200,11 @@ class GameViewModel
             // Primero, el reloj: si ya se había acabado el tiempo, la pregunta cuenta como fallo.
             reduce(GameAction.ClockChecked(moment()))
             reduce(GameAction.Surrendered)
+        }
+
+        private fun checkClock() {
+            reduce(GameAction.ClockChecked(moment()))
+            clockChecks.trySend(Unit)
         }
 
         /** `false` si la partida ya se ha decidido, aunque se siga viendo el resultado. */
@@ -264,12 +272,12 @@ class GameViewModel
 
         private fun moment() = Moment(monotonicClock.elapsedMillis(), clock.instant())
 
-        /** `delay` no cuenta el tiempo con el dispositivo en reposo: al despertar se comprueba. */
+        /** Una espera no cuenta el tiempo con el dispositivo en reposo: al volver a la app y al acabar se comprueba. */
         private suspend fun delayUntil(elapsed: Long) {
             while (true) {
                 val left = elapsed - monotonicClock.elapsedMillis()
                 if (left <= 0) return
-                delay(left)
+                withTimeoutOrNull(left) { clockChecks.receive() }
             }
         }
 
@@ -279,11 +287,24 @@ class GameViewModel
                 question = QuestionUi(question.number, question.word.term, question.word.languageCode, question.options.toImmutableList()),
                 status = status(),
                 score = answers.count { it.rating == Rating.GOOD },
-                feedback = feedback?.let { FeedbackUi(question.correctIndex, it.selectedIndex) },
+                feedback =
+                    feedback?.let {
+                        FeedbackUi(
+                            question.correctIndex,
+                            it.selectedIndex,
+                            bonusSeconds(
+                                isCorrect =
+                                    it.selectedIndex == question.correctIndex,
+                            ),
+                        )
+                    },
                 // Sigue abierto al cambiar de pregunta, y se cierra al acabarse el tiempo.
                 isSurrenderDialogVisible = canSurrender && (_uiState.value as? GameUiState.Playing)?.isSurrenderDialogVisible == true,
             )
         }
+
+        private fun bonusSeconds(isCorrect: Boolean): Int? =
+            if (isCorrect && mode == GameMode.TIME_ATTACK) config.timeAttackBonus.toSeconds().toInt() else null
 
         private fun GameState.Playing.status(): GameStatusUi =
             when (mode) {
