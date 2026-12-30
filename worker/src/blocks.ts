@@ -6,8 +6,11 @@ import type { Provider } from "./providers/provider";
  * Si D1 falla se le llama igual: como mucho, volverá a responder que no tiene cupo.
  */
 export const skipWithoutQuota = (db: D1Database, provider: Provider): Provider => ({
-  name: provider.name,
+  ...provider,
   async translate(request) {
+    // Antes que el bloqueo: si no admite el par, da igual el cupo.
+    if (!provider.supports(request)) return { kind: "unsupported" };
+
     const blockedMs = (await readBlock(db, provider.name).catch(() => 0)) - Date.now();
     if (blockedMs > 0) return { kind: "noQuota", retryAfterSeconds: blockedMs / 1000 };
 

@@ -132,6 +132,13 @@ describe("cuando no responde ninguno", () => {
     expect(calls).toEqual(["azure", "deepl", "azure"]);
   });
 
+  it("si ninguno admite el par, 502 aunque Azure esté bloqueado por el cupo", async () => {
+    azure = azureWithoutQuota;
+    await send();
+    const response = await send({ text: "domo", from: "eo", to: "kn" });
+    expect(response).toEqual({ status: 502, body: { error: "providers_failed" } });
+  });
+
   it.each<[string, ProviderResult[], number]>([
     ["ninguno encuentra traducción", [EMPTY, EMPTY], 200],
     ["uno no encuentra traducción y otro falla", [ERROR, EMPTY], 200],

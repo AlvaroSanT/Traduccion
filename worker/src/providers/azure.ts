@@ -24,6 +24,7 @@ class NoQuotaError extends Error {}
 /** Azure Translator v3.0: el diccionario si uno de los idiomas es el inglés; si no, el traductor. */
 export const azure = (settings: Settings): Provider => ({
   name: "azure",
+  supports: ({ from, to }) => Boolean(azureCode(from) && azureCode(to)),
   async translate(request) {
     try {
       return await translate(request, settings);

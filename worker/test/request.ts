@@ -35,7 +35,7 @@ export function provider(name: string, result: ProviderResult | Error = CASA) {
     if (result instanceof Error) throw result;
     return result;
   });
-  return { name, translate };
+  return { name, supports: () => true, translate };
 }
 
 export async function post(

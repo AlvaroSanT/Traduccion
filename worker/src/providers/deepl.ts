@@ -11,6 +11,7 @@ type Settings = Pick<Env, "DEEPL_KEY" | "DEEPL_URL">;
 /** DeepL API: una candidata sin tipo. */
 export const deepl = (settings: Settings): Provider => ({
   name: "deepl",
+  supports: ({ from, to }) => Boolean(deeplCode(from, "source") && deeplCode(to, "target")),
   translate: (request) => translate(request, settings),
 });
 

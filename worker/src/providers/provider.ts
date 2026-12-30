@@ -20,5 +20,7 @@ export type ProviderResult =
 
 export interface Provider {
   readonly name: string;
+  /** Si admite el par, sin llamar al servicio. */
+  supports(request: TranslateRequest): boolean;
   translate(request: TranslateRequest): Promise<ProviderResult>;
 }
