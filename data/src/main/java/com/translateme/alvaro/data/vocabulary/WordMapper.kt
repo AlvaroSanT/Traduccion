@@ -81,3 +81,21 @@ internal fun WordEntity.withSrs(srs: SrsState) =
         lapses = srs.lapses,
         fsrsState = srs.fsrsState,
     )
+
+/** Lo que queda de una palabra borrada: sin textos ni tipo, y marcada para subir con [pendingRevision]. */
+internal fun WordEntity.toTombstone(
+    deletedAt: Long,
+    pendingRevision: String,
+) = copy(
+    term = "",
+    normalizedTerm = "",
+    searchTerm = "",
+    translation = "",
+    normalizedTranslation = "",
+    partOfSpeech = null,
+    updatedAt = deletedAt,
+    deletedAt = deletedAt,
+    pendingDeletionAt = null,
+    isContentDirty = true,
+    pendingRevision = pendingRevision,
+)

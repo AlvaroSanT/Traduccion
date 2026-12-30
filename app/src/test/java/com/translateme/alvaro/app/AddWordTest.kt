@@ -39,24 +39,38 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.translateme.alvaro.domain.account.AccountRepository
 import com.translateme.alvaro.domain.account.FakeAccountRepository
+import com.translateme.alvaro.domain.common.ErrorReporter
 import com.translateme.alvaro.domain.common.FakeErrorReporter
+import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.practice.ObservePracticeStatus
 import com.translateme.alvaro.domain.srs.FsrsState
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.AddWord
+import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
+import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
+import com.translateme.alvaro.domain.vocabulary.ObservePendingDeletionCount
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import com.translateme.alvaro.domain.vocabulary.UndoDeletions
 import com.translateme.alvaro.domain.vocabulary.UpdateWord
+import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
+import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
 import com.translateme.alvaro.feature.vocabulary.WordFormEvent
 import com.translateme.alvaro.feature.vocabulary.WordFormUiState
 import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -82,15 +96,34 @@ import java.util.UUID
 private const val PHONE = "es-rES-w411dp-h891dp-mdpi"
 private const val TABLET = "es-rES-w1280dp-h800dp-land-mdpi"
 
+/** El de la lista, con los repositorios que se le den. */
+internal fun vocabularyViewModel(
+    accounts: AccountRepository,
+    languages: LanguageRepository,
+    words: VocabularyRepository,
+    reporter: ErrorReporter,
+) = VocabularyViewModel(
+    ObserveVocabulary(accounts, languages, words, reporter),
+    ObservePendingDeletionCount(accounts, words, reporter),
+    DeleteWord(accounts, words, Clock.systemUTC(), reporter),
+    UndoDeletions(accounts, words, reporter),
+    ConfirmDeletions(accounts, words, Clock.systemUTC(), reporter),
+    SrsConfig(),
+    { Locale.forLanguageTag("es") },
+    CoroutineScope(Dispatchers.Unconfined),
+)
+
 /** Vocabulario y el formulario de verdad, con sus ViewModels y los repositorios en memoria. */
-private class Vocabulary {
+internal class Vocabulary {
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
     private val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
     private val words = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
     private val spanish = Locale.forLanguageTag("es")
 
-    val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
+    val list = vocabularyViewModel(accounts, languages, words, reporter)
+    private val confirmDeletions = ConfirmDeletions(accounts, words, Clock.systemUTC(), reporter)
+    private val deleteWord = DeleteWord(accounts, words, Clock.systemUTC(), reporter)
     private val addWord =
         AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, Clock.systemUTC(), reporter)
     private val updateWord = UpdateWord(accounts, words, { spanish }, Clock.systemUTC(), reporter)
@@ -98,12 +131,20 @@ private class Vocabulary {
 
     suspend fun add(word: Word) = words.addWord("guest", word)
 
+    val practice by lazy {
+        PracticeViewModel(ObservePracticeStatus(accounts, languages, words, Clock.systemUTC(), reporter), GameConfig())
+    }
+
+    suspend fun pendingDeletions() = words.observePendingDeletionCount("guest").first()
+
+    suspend fun confirmDeletions() = confirmDeletions.invoke()
+
     fun deleteOnAnotherDevice(id: String) = words.deleteWord(id)
 
     fun form(
         wordId: String?,
         savedState: SavedStateHandle,
-    ) = WordFormViewModel(wordId, addWord, updateWord, getWord, savedState)
+    ) = WordFormViewModel(wordId, addWord, updateWord, getWord, deleteWord, savedState)
 }
 
 @RunWith(RobolectricTestRunner::class)

@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
-                    AppRoot(state, userMessages)
+                    AppRoot(state, userMessages, viewModel::onVocabularyLeft)
                 }
             }
         }

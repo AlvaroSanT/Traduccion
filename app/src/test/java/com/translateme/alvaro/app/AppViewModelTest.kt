@@ -8,16 +8,25 @@ import com.translateme.alvaro.domain.account.Session
 import com.translateme.alvaro.domain.account.SignInResult
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
+import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.newWord
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
@@ -26,6 +35,7 @@ class AppViewModelTest {
 
     private val repository = FakeAccountRepository()
     private val languages = FakeLanguageRepository().apply { active.value = mapOf(repository.googleSession.userId to "de") }
+    private val vocabulary = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
 
     @Test
@@ -84,8 +94,26 @@ class AppViewModelTest {
             assertEquals(1, reporter.reported.size)
         }
 
+    @Test
+    fun `al salir de Vocabulario los borrados pendientes son definitivos`() =
+        runTest {
+            repository.session.value = repository.guestSession
+            vocabulary.addWord("guest", newWord("1", "de", "Umweg", "rodeo", null, Locale.forLanguageTag("es"), Instant.EPOCH))
+            vocabulary.markForDeletion("guest", "1", Instant.EPOCH)
+            assertEquals(1, vocabulary.observePendingDeletionCount("guest").first())
+
+            viewModel().onVocabularyLeft()
+
+            assertEquals(0, vocabulary.observePendingDeletionCount("guest").first())
+            assertNull(vocabulary.getWord("guest", "1"))
+        }
+
     private fun viewModel(accountRepository: AccountRepository = repository) =
-        AppViewModel(ObserveAppState(accountRepository, languages, reporter))
+        AppViewModel(
+            ObserveAppState(accountRepository, languages, vocabulary, Clock.systemUTC(), reporter),
+            ConfirmDeletions(accountRepository, vocabulary, Clock.systemUTC(), reporter),
+            CoroutineScope(UnconfinedTestDispatcher()),
+        )
 
     private fun TestScope.collected(viewModel: AppViewModel): AppViewModel {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

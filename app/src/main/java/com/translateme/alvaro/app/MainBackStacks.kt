@@ -30,6 +30,10 @@ class MainBackStacks(
     val visibleKey: NavKey
         get() = selectedStack.last()
 
+    /** También con el formulario abierto. */
+    val isInVocabulary: Boolean
+        get() = visibleKey.let { it == VocabularyKey || it is WordFormKey }
+
     private val selectedStack: NavBackStack<NavKey>
         get() = stacks.getValue(selected)
 
@@ -79,6 +83,11 @@ class MainBackStacks(
     /** Solo si sigue abierto: mientras el sheet se va, aún puede volver a pedirlo. */
     fun closeWordForm() {
         if (visibleKey is WordFormKey) removeLast()
+    }
+
+    /** Cierra el formulario si es el de esa palabra. */
+    fun closeWord(wordId: String) {
+        if (visibleKey == WordFormKey(wordId)) removeLast()
     }
 
     /** En la raíz de Vocabulario no hace nada: ahí el sistema cierra la app. */

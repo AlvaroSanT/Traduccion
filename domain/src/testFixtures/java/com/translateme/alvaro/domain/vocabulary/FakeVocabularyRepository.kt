@@ -9,12 +9,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.time.Instant
 
 /** Guarda las palabras en memoria. A diferencia del real, no comprueba que exista el idioma de estudio. */
 class FakeVocabularyRepository : VocabularyRepository {
     private data class Owned(
         val userId: String,
         val word: Word,
+        val isPendingDeletion: Boolean = false,
     )
 
     private val words = MutableStateFlow(emptyList<Owned>())
@@ -24,13 +26,13 @@ class FakeVocabularyRepository : VocabularyRepository {
         languageCode: String,
     ): Flow<List<Word>> =
         words.map { all ->
-            all.filter { it.userId == userId && it.word.languageCode == languageCode }.map { it.word }
+            all.filter { it.userId == userId && it.word.languageCode == languageCode && !it.isPendingDeletion }.map { it.word }
         }
 
     override suspend fun getWord(
         userId: String,
         id: String,
-    ): Word? = words.value.find { it.userId == userId && it.word.id == id }?.word
+    ): Word? = words.value.find { it.userId == userId && it.word.id == id && !it.isPendingDeletion }?.word
 
     override suspend fun getQueueCandidates(
         userId: String,
@@ -84,5 +86,29 @@ class FakeVocabularyRepository : VocabularyRepository {
         savedReviews = newReviews
     }
 
+    override suspend fun markForDeletion(
+        userId: String,
+        id: String,
+        now: Instant,
+    ) = words.update { all ->
+        all.map { if (it.userId == userId && it.word.id == id) it.copy(isPendingDeletion = true) else it }
+    }
+
+    override fun observePendingDeletionCount(userId: String): Flow<Int> =
+        words.map { all -> all.count { it.userId == userId && it.isPendingDeletion } }
+
+    override suspend fun undoDeletions(userId: String) =
+        words.update { all -> all.map { if (it.userId == userId) it.copy(isPendingDeletion = false) else it } }
+
+    override suspend fun confirmDeletions(
+        userId: String,
+        now: Instant,
+    ) {
+        val (deleted, kept) = words.value.partition { it.userId == userId && it.isPendingDeletion }
+        words.value = kept
+        savedReviews = savedReviews.filter { review -> deleted.none { it.word.id == review.wordId } }
+    }
+
+    /** Como si se borrara en otro dispositivo. */
     fun deleteWord(id: String) = words.update { all -> all.filterNot { it.word.id == id } }
 }

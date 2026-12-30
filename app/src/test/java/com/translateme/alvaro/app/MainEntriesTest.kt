@@ -31,7 +31,7 @@ class MainEntriesTest {
     fun signIn() =
         compose.runOnUiThread {
             val activity = compose.activity
-            activity.setContent { AppTheme { AppRoot(AppUiState.Ready, activity.userMessages) } }
+            activity.setContent { AppTheme { AppRoot(AppUiState.Ready, activity.userMessages, onVocabularyLeft = {}) } }
         }
 
     @Test

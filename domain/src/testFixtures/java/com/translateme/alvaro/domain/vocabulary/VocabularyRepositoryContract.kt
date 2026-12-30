@@ -291,6 +291,80 @@ abstract class VocabularyRepositoryContract {
             assertEquals(listOf(QueueCandidate(expected, null)), repository.getQueueCandidates("ana", "de"))
         }
 
+    @Test
+    fun `una palabra con el borrado pendiente no aparece en ningún sitio ni se puede cambiar`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val other = word(id = "2")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("ana", other)
+
+            repository.markForDeletion("ana", "1", DELETED_AT)
+
+            assertEquals(listOf(other), repository.observeWords("ana", "de").first())
+            assertNull(repository.getWord("ana", "1"))
+            assertEquals(listOf(other), repository.getQueueCandidates("ana", "de").map { it.word })
+            assertFalse(repository.updateWord("ana", word(id = "1", term = "Haus")))
+            assertEquals(1, repository.observePendingDeletionCount("ana").first())
+        }
+
+    @Test
+    fun `M10 S10b al deshacer vuelven todas las palabras, con su estado SRS y su historial`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            listOf("1", "2").forEach { repository.addWord("ana", word(id = it)) }
+            repository.addReviews("ana", listOf(review("r1", "1"), review("r2", "2"))) { _, _ -> SRS_AFTER }
+            val before = repository.observeWords("ana", "de").first().toSet()
+            listOf("1", "2").forEach { repository.markForDeletion("ana", it, DELETED_AT) }
+            assertEquals(2, repository.observePendingDeletionCount("ana").first())
+
+            repository.undoDeletions("ana")
+
+            assertEquals(before, repository.observeWords("ana", "de").first().toSet())
+            assertEquals(listOf(review("r1", "1")), savedReviews("ana", "1"))
+            assertEquals(listOf(review("r2", "2")), savedReviews("ana", "2"))
+            assertEquals(0, repository.observePendingDeletionCount("ana").first())
+        }
+
+    @Test
+    fun `un borrado definitivo ya no se deshace, y no toca las demás palabras`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            val other = word(id = "2").copy(srs = SRS_AFTER)
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("ana", word(id = "2"))
+            repository.addReviews("ana", listOf(review("r1", "1"), review("r2", "2"))) { _, _ -> SRS_AFTER }
+            repository.markForDeletion("ana", "1", DELETED_AT)
+
+            repository.confirmDeletions("ana", DELETED_AT)
+            assertEquals(0, repository.observePendingDeletionCount("ana").first())
+            repository.undoDeletions("ana")
+
+            assertEquals(listOf(other), repository.observeWords("ana", "de").first())
+            assertEquals(emptyList<ReviewLog>(), savedReviews("ana", "1"))
+            assertEquals(listOf(review("r2", "2")), savedReviews("ana", "2"))
+        }
+
+    @Test
+    fun `M1 borrar, deshacer y confirmar no tocan las palabras de otro usuario`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("luis", "de")
+            val luisWord = word(id = "2")
+            repository.addWord("luis", luisWord)
+
+            repository.markForDeletion("ana", "2", DELETED_AT)
+            assertEquals(luisWord, repository.getWord("luis", "2"))
+
+            repository.markForDeletion("luis", "2", DELETED_AT)
+            assertEquals(0, repository.observePendingDeletionCount("ana").first())
+            repository.undoDeletions("ana")
+            assertEquals(1, repository.observePendingDeletionCount("luis").first())
+            repository.confirmDeletions("ana", DELETED_AT)
+            repository.undoDeletions("luis")
+            assertEquals(luisWord, repository.getWord("luis", "2"))
+        }
+
     /** Guarda un repaso de una palabra de Ana que ya existe, sin cambiar su estado SRS. */
     private suspend fun givenReview(
         wordId: String,
@@ -324,6 +398,7 @@ abstract class VocabularyRepositoryContract {
         )
 
     private companion object {
+        val DELETED_AT: Instant = Instant.parse("2026-01-06T10:00:00Z")
         val SRS_AFTER =
             SrsState(
                 due = Instant.parse("2026-01-05T10:00:00.123Z"),

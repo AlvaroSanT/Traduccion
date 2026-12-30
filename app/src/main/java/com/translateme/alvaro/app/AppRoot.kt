@@ -7,11 +7,12 @@ import androidx.compose.runtime.Composable
 fun AppRoot(
     state: AppUiState,
     userMessages: UserMessages,
+    onVocabularyLeft: () -> Unit,
 ) {
     when (state) {
         AppUiState.SignedOut -> LoginNavigation()
 
-        AppUiState.Ready -> MainNavigation(userMessages)
+        AppUiState.Ready -> MainNavigation(userMessages, onVocabularyLeft = onVocabularyLeft)
 
         AppUiState.NeedsLanguage -> FirstLanguageNavigation()
 

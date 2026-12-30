@@ -8,8 +8,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
 import androidx.lifecycle.viewmodel.compose.saveable
+import com.translateme.alvaro.domain.common.WriteResult
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.AddWordResult
+import com.translateme.alvaro.domain.vocabulary.DeleteWord
 import com.translateme.alvaro.domain.vocabulary.FieldProblem
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
@@ -73,6 +75,9 @@ sealed interface WordFormEvent {
 
     data object SaveClicked : WordFormEvent
 
+    /** Solo al editar. */
+    data object DeleteClicked : WordFormEvent
+
     /** La X, atrás o deslizar el sheet. */
     data object CloseRequested : WordFormEvent
 
@@ -93,6 +98,7 @@ class WordFormViewModel
         private val addWord: AddWord,
         private val updateWord: UpdateWord,
         private val getWord: GetWord,
+        private val deleteWord: DeleteWord,
         private val savedState: SavedStateHandle,
     ) : ViewModel() {
         val termField = savedState.saveable("term", saver = TextFieldState.Saver, init = ::TextFieldState)
@@ -127,6 +133,10 @@ class WordFormViewModel
 
                 WordFormEvent.SaveClicked -> {
                     save()
+                }
+
+                WordFormEvent.DeleteClicked -> {
+                    delete()
                 }
 
                 WordFormEvent.CloseRequested -> {
@@ -177,6 +187,18 @@ class WordFormViewModel
                         addWord(term, translation, partOfSpeech.value).toSaving()
                     } else {
                         updateWord(wordId, term, translation, partOfSpeech.value).toSaving()
+                    }
+            }
+        }
+
+        private fun delete() {
+            if (wordId == null || saving.value.isActive) return
+            saving.value = Saving(isActive = true)
+            viewModelScope.launch {
+                saving.value =
+                    when (deleteWord(wordId)) {
+                        WriteResult.Done -> closing(WordFormResult.Close)
+                        WriteResult.Unexpected -> Saving(hasFailed = true)
                     }
             }
         }

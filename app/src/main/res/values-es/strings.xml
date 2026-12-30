@@ -3,6 +3,8 @@
     <string name="back">Atrás</string>
     <string name="cancel">Cancelar</string>
     <string name="close">Cerrar</string>
+    <string name="delete">Borrar</string>
+    <string name="undo">Deshacer</string>
     <string name="clear_search">Borrar búsqueda</string>
 
     <string name="login_google">Continuar con Google</string>
@@ -21,6 +23,11 @@
 
     <string name="vocabulary_empty">Aún no tienes palabras en %1$s</string>
     <string name="vocabulary_add">Añadir</string>
+    <plurals name="vocabulary_deleted">
+        <item quantity="one">Palabra borrada</item>
+        <item quantity="many">%1$d de palabras borradas</item>
+        <item quantity="other">%1$d palabras borradas</item>
+    </plurals>
 
     <string name="word_form_new">Nueva palabra</string>
     <string name="word_form_edit">Editar palabra</string>

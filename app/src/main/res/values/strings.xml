@@ -5,6 +5,8 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
+    <string name="delete">Delete</string>
+    <string name="undo">Undo</string>
     <string name="clear_search">Clear search</string>
 
     <string name="login_google">Continue with Google</string>
@@ -23,6 +25,10 @@
 
     <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
     <string name="vocabulary_add">Add</string>
+    <plurals name="vocabulary_deleted">
+        <item quantity="one">Word deleted</item>
+        <item quantity="other">%1$d words deleted</item>
+    </plurals>
 
     <string name="word_form_new">New word</string>
     <string name="word_form_edit">Edit word</string>
