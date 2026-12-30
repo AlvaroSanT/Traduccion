@@ -304,7 +304,7 @@ class GameViewModel
         }
 
         private fun bonusSeconds(isCorrect: Boolean): Int? =
-            if (isCorrect && mode == GameMode.TIME_ATTACK) config.timeAttackBonus.toSeconds().toInt() else null
+            if (isCorrect && mode == GameMode.TIME_ATTACK) config.timeAttackBonus.seconds.toInt() else null
 
         private fun GameState.Playing.status(): GameStatusUi =
             when (mode) {
