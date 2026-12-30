@@ -2,6 +2,7 @@ package com.translateme.alvaro.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -46,6 +48,8 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 val GameTopBarHeight = 56.dp
 val TimeBarHeight = 12.dp
 
+private val HeartSize = 28.dp
+private const val LIFE_LOST_MILLIS = 300
 private val OptionIconSize = 24.dp
 private const val OPTION_MAX_LINES = 2
 private const val OPTION_COLOR_MILLIS = 150
@@ -92,21 +96,38 @@ fun LivesIndicator(
     total: Int,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalAppColors.current
     val spokenLives = pluralStringResource(R.plurals.game_lives, total, remaining, total)
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = spokenLives },
         horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.xs),
     ) {
-        repeat(total) { index ->
-            val isLeft = index < remaining
-            Icon(
-                painter = painterResource(if (isLeft) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = if (isLeft) colors.gameAccent else colors.gameInactive,
-            )
-        }
+        repeat(total) { index -> Heart(isLeft = index < remaining) }
+    }
+}
+
+/** Al perderse, el relleno se encoge y deja ver el contorno. */
+@Composable
+private fun Heart(isLeft: Boolean) {
+    val colors = LocalAppColors.current
+    val filled by animateFloatAsState(if (isLeft) 1f else 0f, tween(LIFE_LOST_MILLIS))
+    Box {
+        Icon(
+            painter = painterResource(R.drawable.ic_favorite),
+            contentDescription = null,
+            // Con el corazón entero no se dibuja: asomaría por el borde.
+            modifier = Modifier.size(HeartSize).graphicsLayer { alpha = if (filled < 1f) 1f else 0f },
+            tint = colors.gameInactive,
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_favorite_filled),
+            contentDescription = null,
+            modifier =
+                Modifier.size(HeartSize).graphicsLayer {
+                    scaleX = filled
+                    scaleY = filled
+                },
+            tint = colors.gameAccent,
+        )
     }
 }
 
