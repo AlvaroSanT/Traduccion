@@ -226,6 +226,60 @@ class RoomVocabularyRepositoryTest : VocabularyRepositoryContract() {
             assertNull(rawWord("1")?.pendingRevision)
         }
 
+    @Test
+    fun `borrar un vocabulario deja cada palabra sin textos ni repasos y marcada para subir`() =
+        runTest {
+            listOf("1", "2").forEach { givenSyncedWord(it) }
+            repository.addReviews("ana", listOf(review("r1", "1"))) { word, _ -> word.srs }
+            val saved = checkNotNull(rawWord("1"))
+
+            repository.deleteVocabulary("ana", "de", deletedAt)
+
+            val tombstones = listOf("1", "2").map { checkNotNull(rawWord(it)) }
+            tombstones.forEach {
+                assertEquals("", it.term + it.normalizedTerm + it.searchTerm + it.translation + it.normalizedTranslation)
+                assertNull(it.partOfSpeech)
+                assertEquals(deletedAt.toEpochMilli(), it.deletedAt)
+                assertEquals(deletedAt.toEpochMilli(), it.updatedAt)
+                assertTrue(it.isContentDirty)
+                assertEquals("subida", it.remoteRevision)
+            }
+            assertNotEquals(saved.pendingRevision, tombstones[0].pendingRevision)
+            assertEquals(2, tombstones.mapNotNull { it.pendingRevision }.distinct().size)
+            // `getForWord` no devuelve los repasos de las borradas.
+            database.wordDao().update(saved)
+            assertEquals(emptyList<ReviewLog>(), savedReviews("ana", "1"))
+        }
+
+    @Test
+    fun `borrar un vocabulario no vuelve a subir lo que ya estaba borrado`() =
+        runTest {
+            givenSyncedWord("1")
+            val deleted = checkNotNull(rawWord("1")).copy(term = "", deletedAt = 5)
+            database.wordDao().update(deleted)
+
+            repository.deleteVocabulary("ana", "de", deletedAt)
+
+            assertEquals(deleted, rawWord("1"))
+        }
+
+    @Test
+    fun `el vocabulario de un invitado se borra del todo, y solo el de ese idioma`() =
+        runTest {
+            database.userDao().insert(UserEntity("ana", isGuest = true))
+            createdUsers += "ana"
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("ana", "fr")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("ana", word(id = "2", languageCode = "fr"))
+            repository.addReviews("ana", listOf(review("r1", "1"))) { word, _ -> word.srs }
+
+            repository.deleteVocabulary("ana", "de", deletedAt)
+
+            assertNull(rawWord("1"))
+            assertEquals(word(id = "2", languageCode = "fr"), repository.getWord("ana", "2"))
+        }
+
     private val deletedAt = Instant.parse("2026-01-06T10:00:00Z")
 
     /** La fila tal cual, también si está borrada. */

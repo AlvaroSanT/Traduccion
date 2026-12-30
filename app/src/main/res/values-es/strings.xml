@@ -116,6 +116,18 @@
     <string name="settings_about">Acerca de</string>
     <string name="settings_delete_vocabulary">Borrar vocabulario</string>
     <string name="settings_delete_language_vocabulary">Borrar vocabulario de %1$s</string>
+    <string name="settings_delete_vocabulary_title">¿Borrar todo el vocabulario de %1$s?</string>
+    <plurals name="settings_delete_vocabulary_text">
+        <item quantity="one">Se borrará %1$d palabra y su historial de repaso en todos tus dispositivos. No se puede deshacer.</item>
+        <item quantity="many">Se borrarán %1$d de palabras y su historial de repaso en todos tus dispositivos. No se puede deshacer.</item>
+        <item quantity="other">Se borrarán %1$d palabras y su historial de repaso en todos tus dispositivos. No se puede deshacer.</item>
+    </plurals>
+    <plurals name="settings_delete_vocabulary_text_guest">
+        <item quantity="one">Se borrará %1$d palabra y su historial de repaso. No se puede deshacer.</item>
+        <item quantity="many">Se borrarán %1$d de palabras y su historial de repaso. No se puede deshacer.</item>
+        <item quantity="other">Se borrarán %1$d palabras y su historial de repaso. No se puede deshacer.</item>
+    </plurals>
+    <string name="settings_vocabulary_deleted">Vocabulario borrado</string>
     <string name="settings_link_google">Vincular con Google</string>
     <string name="settings_sign_out">Cerrar sesión</string>
     <string name="settings_version">Versión</string>

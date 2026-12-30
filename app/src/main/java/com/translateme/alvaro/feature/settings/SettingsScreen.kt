@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,6 +27,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.ComponentPreviews
+import com.translateme.alvaro.ui.components.ConfirmDialog
+import com.translateme.alvaro.ui.components.DialogAction
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
@@ -50,6 +53,57 @@ fun SettingsRoute(
 
 @Composable
 fun SettingsScreen(
+    state: SettingsUiState,
+    onEvent: (SettingsEvent) -> Unit,
+    onBackClick: () -> Unit,
+    onLicensesClick: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+) {
+    val messageText = state.message?.let { stringResource(it.text) }
+    LaunchedEffect(state.message, messageText) {
+        if (messageText != null) {
+            snackbarHostState.showSnackbar(messageText)
+            onEvent(SettingsEvent.MessageConsumed)
+        }
+    }
+    SettingsList(state, onEvent, onBackClick, onLicensesClick, snackbarHostState)
+    when (state.dialog) {
+        SettingsDialog.DELETE_VOCABULARY -> {
+            DeleteVocabularyDialog(state, onEvent)
+        }
+
+        null -> {}
+    }
+}
+
+private val SettingsMessage.text: Int
+    get() =
+        when (this) {
+            SettingsMessage.VOCABULARY_DELETED -> R.string.settings_vocabulary_deleted
+            SettingsMessage.UNEXPECTED_ERROR -> R.string.message_unexpected_error
+        }
+
+/** Un invitado no tiene otros dispositivos. */
+@Composable
+private fun DeleteVocabularyDialog(
+    state: SettingsUiState,
+    onEvent: (SettingsEvent) -> Unit,
+) {
+    val text = if (state.isGuest) R.plurals.settings_delete_vocabulary_text_guest else R.plurals.settings_delete_vocabulary_text
+    ConfirmDialog(
+        title = stringResource(R.string.settings_delete_vocabulary_title, state.language?.displayName.orEmpty()),
+        text = pluralStringResource(text, state.wordCount, state.wordCount),
+        actions =
+            listOf(
+                DialogAction(stringResource(R.string.delete), isDestructive = true) { onEvent(SettingsEvent.DeleteVocabularyConfirmed) },
+                DialogAction(stringResource(R.string.cancel)) { onEvent(SettingsEvent.DialogDismissed) },
+            ),
+        onDismissRequest = { onEvent(SettingsEvent.DialogDismissed) },
+    )
+}
+
+@Composable
+private fun SettingsList(
     state: SettingsUiState,
     onEvent: (SettingsEvent) -> Unit,
     onBackClick: () -> Unit,
