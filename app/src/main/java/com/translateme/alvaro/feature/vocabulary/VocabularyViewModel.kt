@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.common.ApplicationScope
@@ -15,11 +16,14 @@ import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.UndoDeletions
 import com.translateme.alvaro.domain.vocabulary.VocabularySnapshot
 import com.translateme.alvaro.domain.vocabulary.Word
+import com.translateme.alvaro.domain.vocabulary.WordSort
 import com.translateme.alvaro.ui.components.InterfaceLocale
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.languageUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +44,9 @@ data class VocabularyUiState(
     /** `null` hasta que se conoce, con [VocabularyContent.Loading]. */
     val language: LanguageUi? = null,
     val content: VocabularyContent = VocabularyContent.Loading,
+    val sort: WordSort = WordSort.RECENT,
+    /** Sin ninguno se ven todas. */
+    val levelFilter: ImmutableSet<MasteryLevel> = persistentSetOf(),
     /** Con alguno se ve el aviso para deshacerlos. */
     val pendingDeletionCount: Int = 0,
     val errorMessage: VocabularyError? = null,
@@ -50,6 +57,9 @@ sealed interface VocabularyContent {
 
     /** El idioma no tiene palabras. */
     data object Empty : VocabularyContent
+
+    /** Hay palabras, pero ninguna coincide. */
+    data object NoResults : VocabularyContent
 
     data class Words(
         val items: ImmutableList<WordItemUi>,
@@ -67,6 +77,16 @@ data class WordItemUi(
 enum class VocabularyError { UNEXPECTED }
 
 sealed interface VocabularyEvent {
+    data class SortSelected(
+        val sort: WordSort,
+    ) : VocabularyEvent
+
+    data class LevelToggled(
+        val level: MasteryLevel,
+    ) : VocabularyEvent
+
+    data object ClearFiltersClicked : VocabularyEvent
+
     /** También es la acción "Borrar" de TalkBack. */
     data class WordSwiped(
         val id: String,
@@ -92,6 +112,7 @@ class VocabularyViewModel
         private val srsConfig: SrsConfig,
         private val interfaceLocale: InterfaceLocale,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
+        private val savedState: SavedStateHandle,
     ) : ViewModel() {
         private val errorMessage = MutableStateFlow<VocabularyError?>(null)
 
@@ -113,6 +134,9 @@ class VocabularyViewModel
 
         fun onEvent(event: VocabularyEvent) =
             when (event) {
+                is VocabularyEvent.SortSelected -> Unit
+                is VocabularyEvent.LevelToggled -> Unit
+                VocabularyEvent.ClearFiltersClicked -> Unit
                 is VocabularyEvent.WordSwiped -> write { deleteWord(event.id) }
                 VocabularyEvent.UndoDeletionClicked -> write { undoDeletions() }
                 VocabularyEvent.DeletionSnackbarDismissed -> confirm()

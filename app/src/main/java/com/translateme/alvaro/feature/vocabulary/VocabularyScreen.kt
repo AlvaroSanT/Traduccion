@@ -170,6 +170,10 @@ fun VocabularyScreen(
                 }
             }
 
+            VocabularyContent.NoResults -> {
+                Unit
+            }
+
             is VocabularyContent.Words -> {
                 val languageCode = state.language?.code.orEmpty()
                 WordList(
@@ -411,7 +415,7 @@ private fun Preview(
     AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {
         MainNavigationArea {
             VocabularyScreen(
-                state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
+                state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount = pendingDeletionCount),
                 onEvent = {},
                 onLanguageClick = {},
                 onAddClick = {},
