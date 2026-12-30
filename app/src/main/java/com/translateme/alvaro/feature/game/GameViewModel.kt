@@ -84,6 +84,8 @@ data class FeedbackUi(
     val correctIndex: Int,
     /** `null` si se ha acabado el tiempo. */
     val selectedIndex: Int?,
+    /** Lo que ha sumado el acierto, o `null` si no ha sumado tiempo. */
+    val bonusSeconds: Int? = null,
 )
 
 /** El marcador del modo. */
@@ -127,6 +129,9 @@ sealed interface GameEvent {
     data object PlayAgainClicked : GameEvent
 
     data object RetrySaveClicked : GameEvent
+
+    /** La app vuelve de segundo plano, donde el tiempo ha seguido corriendo. */
+    data object ReturnedToForeground : GameEvent
 }
 
 @HiltViewModel(assistedFactory = GameViewModel.Factory::class)
@@ -162,6 +167,7 @@ class GameViewModel
                 GameEvent.SurrenderDismissed -> showSurrenderDialog(false)
                 GameEvent.PlayAgainClicked -> playAgain()
                 GameEvent.RetrySaveClicked -> saveRetries.trySend(Unit)
+                GameEvent.ReturnedToForeground -> Unit
             }
         }
 
