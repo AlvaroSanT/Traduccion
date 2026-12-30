@@ -1,39 +1,15 @@
 import { SignJWT, UnsecuredJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handle } from "../src/index";
-import type { Provider, ProviderResult } from "../src/providers/provider";
 import config from "../wrangler.jsonc?raw";
-import { claims, now, PROJECT_ID, stubFirebaseKeys, token, UID } from "./firebase";
-
-const URL = "https://worker.test/v1/translate";
-const HAUS = { text: "Haus", from: "de", to: "es" };
-const CASA: ProviderResult = {
-  kind: "ok",
-  candidates: [{ translation: "casa", partOfSpeech: "NOUN", confidence: 0.81 }],
-};
+import { claims, now, stubFirebaseKeys, token, UID } from "./firebase";
+import { emptyDatabase, HAUS, post, provider, testEnv, URL } from "./request";
 
 let log: ReturnType<typeof vi.spyOn>;
 let fetchKeys: Awaited<ReturnType<typeof stubFirebaseKeys>>;
 
-function provider(name: string, result: ProviderResult | Error = CASA) {
-  const translate = vi.fn<Provider["translate"]>(async () => {
-    if (result instanceof Error) throw result;
-    return result;
-  });
-  return { name, translate };
-}
-
-async function post(body: unknown, options: { auth?: string | null; providers?: Provider[] } = {}) {
-  const auth = options.auth === undefined ? `Bearer ${await token()}` : options.auth;
-  const request = new Request(URL, {
-    method: "POST",
-    headers: auth === null ? {} : { Authorization: auth },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
-  return handle(request, { FIREBASE_PROJECT_ID: PROJECT_ID }, options.providers ?? [provider("a")]);
-}
-
 beforeEach(async () => {
+  await emptyDatabase();
   fetchKeys = await stubFirebaseKeys();
   log = vi.spyOn(console, "log").mockImplementation(() => {});
 });
@@ -73,9 +49,11 @@ describe("W1: token", () => {
     "con sub vacío": async () => `Bearer ${await token({ sub: "" })}`,
   };
 
-  it.each(Object.entries(invalid))("%s: 401 sin llamar a proveedores", async (_, auth) => {
+  it.each(Object.entries(invalid))("%s: 401 sin llamar a D1 ni a proveedores", async (_, auth) => {
     const azure = provider("azure");
+    const prepare = vi.spyOn(testEnv.DB, "prepare");
     const response = await post(HAUS, { auth: await auth(), providers: [azure] });
+    expect(prepare).not.toHaveBeenCalled();
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "unauthorized" });
     expect(azure.translate).not.toHaveBeenCalled();
@@ -131,10 +109,9 @@ describe("entrada", () => {
   });
 
   it("solo existe POST /v1/translate", async () => {
-    const env = { FIREBASE_PROJECT_ID: PROJECT_ID };
-    expect((await handle(new Request(URL), env, [])).status).toBe(405);
+    expect((await handle(new Request(URL), testEnv, [])).status).toBe(405);
     const other = new Request("https://worker.test/", { method: "POST" });
-    expect((await handle(other, env, [])).status).toBe(404);
+    expect((await handle(other, testEnv, [])).status).toBe(404);
   });
 });
 
@@ -169,22 +146,27 @@ describe("proveedores", () => {
 });
 
 describe("W11: registros", () => {
-  it("cada petición deja solo proveedor, latencia y código", async () => {
+  it("cada petición deja solo proveedor, si salió de la caché, latencia y código", async () => {
     const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
       vi.spyOn(console, level).mockImplementation(() => {}),
     );
     const bearer = `Bearer ${await token()}`;
     await post(HAUS, { auth: bearer, providers: [provider("azure")] });
-    await post(HAUS, { auth: bearer, providers: [provider("azure", new Error("Haus"))] });
+    await post(HAUS, { auth: bearer });
+    await post(
+      { ...HAUS, to: "fr" },
+      { auth: bearer, providers: [provider("b", new Error("Haus"))] },
+    );
     await post({ ...HAUS, to: "xx" }, { auth: bearer });
     await post(HAUS, { auth: `${bearer}x` });
 
     expect(log.mock.calls).toEqual(
       [
-        { provider: "azure", status: 200 },
-        { provider: null, status: 502 },
-        { provider: null, status: 400 },
-        { provider: null, status: 401 },
+        { provider: "azure", cached: false, status: 200 },
+        { provider: "azure", cached: true, status: 200 },
+        { provider: null, cached: false, status: 502 },
+        { provider: null, cached: false, status: 400 },
+        { provider: null, cached: false, status: 401 },
       ].map((entry) => [{ ...entry, latencyMs: expect.any(Number) }]),
     );
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
