@@ -116,7 +116,7 @@ class PracticeTest {
         compose.onNodeWithText("Supervivencia").assertDoesNotExist()
         compose.onNodeWithText("Vocabulario").assertDoesNotExist()
 
-        Espresso.pressBack()
+        surrenderWithBack()
 
         compose.onNodeWithText("Práctica").assertIsSelected()
         assertEquals(emptyList<ReviewLog>(), words.savedReviews)
@@ -138,6 +138,26 @@ class PracticeTest {
         compose.onNodeWithText("¡Has repasado todo tu vocabulario!").assertIsDisplayed()
         compose.onNodeWithText("Vocabulario").assertDoesNotExist()
         assertEquals(listOf(Rating.GOOD, Rating.GOOD, Rating.GOOD, Rating.GOOD), words.savedReviews.map { it.rating })
+    }
+
+    @Test
+    fun `al rendirse sin responder nada se ve el resumen vacio, y Volver va a Practica`() {
+        openPractice(*translations, sameTerm = false)
+        compose.onNodeWithText("Supervivencia").performClick()
+
+        compose.onNodeWithText("Término de uno").assertIsDisplayed()
+        Espresso.pressBack()
+        compose.onNodeWithText("Seguir jugando").performClick()
+        compose.onNodeWithText("¿Te rindes?").assertDoesNotExist()
+        compose.onNodeWithText("Término de uno").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Rendirse").performClick()
+        compose.onNodeWithText("Rendirse").performClick()
+
+        compose.onNodeWithText("0 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("0 fallos").assertIsDisplayed()
+        compose.onNodeWithText("Volver").performClick()
+        compose.onNodeWithText("Práctica").assertIsSelected()
     }
 
     @Test
@@ -168,7 +188,7 @@ class PracticeTest {
         compose.onNodeWithContentDescription("3 de 3 vidas").assertIsDisplayed()
         compose.onNodeWithContentDescription("0 aciertos").assertIsDisplayed()
 
-        Espresso.pressBack()
+        surrenderWithBack()
 
         compose.onNodeWithText("Práctica").assertIsSelected()
     }
@@ -220,6 +240,16 @@ class PracticeTest {
             compose.onNodeWithText(translation).performClick()
             passFeedback()
         }
+    }
+
+    /** Atrás, "Rendirse" sin haber respondido nada y "Volver" en el resumen. */
+    private fun surrenderWithBack() {
+        Espresso.pressBack()
+        compose.onNodeWithText("¿Te rindes?").assertIsDisplayed()
+        compose.onNodeWithText("Rendirse").performClick()
+        compose.onNodeWithText("0 aciertos").assertIsDisplayed()
+        compose.onNodeWithText("0 fallos").assertIsDisplayed()
+        compose.onNodeWithText("Volver").performClick()
     }
 
     /** Deja pasar los 800 ms del resultado. */

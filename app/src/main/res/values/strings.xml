@@ -86,6 +86,8 @@
     <string name="game_time_attack_description">%1$d s and +%2$d s per correct answer</string>
     <string name="game_question">What does it mean?</string>
     <string name="game_surrender">Give up</string>
+    <string name="game_surrender_title">Give up?</string>
+    <string name="game_keep_playing">Keep playing</string>
     <!-- Las vidas que quedan y las del principio, que deciden el plural. -->
     <plurals name="game_lives">
         <item quantity="one">%1$d of %2$d life</item>

@@ -51,6 +51,7 @@ sealed interface GameUiState {
         val score: Int,
         /** No nulo: las opciones están bloqueadas. */
         val feedback: FeedbackUi? = null,
+        val isSurrenderDialogVisible: Boolean = false,
     ) : GameUiState
 
     /** El resumen. */
@@ -116,7 +117,12 @@ sealed interface GameEvent {
         val index: Int,
     ) : GameEvent
 
+    /** La bandera o atrás. */
     data object SurrenderClicked : GameEvent
+
+    data object SurrenderConfirmed : GameEvent
+
+    data object SurrenderDismissed : GameEvent
 
     data object PlayAgainClicked : GameEvent
 
@@ -151,12 +157,10 @@ class GameViewModel
         fun onEvent(event: GameEvent) {
             when (event) {
                 is GameEvent.OptionSelected -> reduce(GameAction.Answered(event.questionNumber, event.index, moment()))
-
-                // Rendirse llega con US-85.
-                GameEvent.SurrenderClicked -> Unit
-
+                GameEvent.SurrenderClicked -> showSurrenderDialog(game.value?.canSurrender == true)
+                GameEvent.SurrenderConfirmed -> surrender()
+                GameEvent.SurrenderDismissed -> showSurrenderDialog(false)
                 GameEvent.PlayAgainClicked -> playAgain()
-
                 GameEvent.RetrySaveClicked -> saveRetries.trySend(Unit)
             }
         }
@@ -177,6 +181,20 @@ class GameViewModel
             _uiState.value = GameUiState.Loading
             gameJob = launchGame()
         }
+
+        private fun showSurrenderDialog(isVisible: Boolean) =
+            _uiState.update { if (it is GameUiState.Playing) it.copy(isSurrenderDialogVisible = isVisible) else it }
+
+        private fun surrender() {
+            // Mientras se guarda se sigue viendo la partida.
+            showSurrenderDialog(false)
+            // Primero, el reloj: si ya se había acabado el tiempo, la pregunta cuenta como fallo.
+            reduce(GameAction.ClockChecked(moment()))
+            reduce(GameAction.Surrendered)
+        }
+
+        /** `false` si la partida ya se ha decidido, aunque se siga viendo el resultado. */
+        private val GameState.canSurrender get() = this is GameState.Playing && feedback?.endReason == null
 
         /** Muestra cada estado y espera a lo que lo cambia solo. Si antes se responde, la espera se cancela. */
         private suspend fun play(start: StartGameResult.Ready) {
@@ -256,6 +274,8 @@ class GameViewModel
                 status = status(),
                 score = answers.count { it.rating == Rating.GOOD },
                 feedback = feedback?.let { FeedbackUi(question.correctIndex, it.selectedIndex) },
+                // Sigue abierto al cambiar de pregunta, y se cierra al acabarse el tiempo.
+                isSurrenderDialogVisible = canSurrender && (_uiState.value as? GameUiState.Playing)?.isSurrenderDialogVisible == true,
             )
         }
 
