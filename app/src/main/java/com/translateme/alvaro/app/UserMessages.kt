@@ -11,6 +11,8 @@ import javax.inject.Singleton
 sealed interface UserMessage {
     data object GameInterrupted : UserMessage
 
+    data object NotEnoughWords : UserMessage
+
     data object UnexpectedError : UserMessage
 }
 

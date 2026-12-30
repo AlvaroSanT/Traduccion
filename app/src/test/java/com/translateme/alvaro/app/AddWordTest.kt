@@ -288,6 +288,7 @@ class AddWordTest {
                             key,
                             snackbarHostState,
                             backStacks,
+                            onMessage = {},
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { vocabulary.list },
                             wordFormViewModel = { wordId -> viewModel { vocabulary.form(wordId, createSavedStateHandle()) } },
@@ -385,6 +386,7 @@ class AddWordActivity : ComponentActivity() {
                             key,
                             snackbarHostState,
                             backStacks,
+                            onMessage = {},
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { vocabulary.list },
                             wordFormViewModel = { wordId ->

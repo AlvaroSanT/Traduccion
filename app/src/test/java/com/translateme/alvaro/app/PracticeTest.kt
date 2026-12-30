@@ -1,7 +1,8 @@
 package com.translateme.alvaro.app
 
+import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -17,28 +18,46 @@ import androidx.test.espresso.Espresso
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.game.GameConfig
+import com.translateme.alvaro.domain.game.GameEngine
+import com.translateme.alvaro.domain.game.QuestionFactory
 import com.translateme.alvaro.domain.language.FakeLanguageRepository
+import com.translateme.alvaro.domain.practice.FinishGame
 import com.translateme.alvaro.domain.practice.ObservePracticeStatus
+import com.translateme.alvaro.domain.practice.StartGame
+import com.translateme.alvaro.domain.srs.FsrsScheduler
+import com.translateme.alvaro.domain.srs.QueueCandidate
+import com.translateme.alvaro.domain.srs.Rating
+import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.ObserveVocabulary
+import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
+import com.translateme.alvaro.feature.game.GameViewModel
 import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.vocabulary.VocabularyViewModel
 import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.theme.AppTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import kotlin.random.Random
 
 /** Práctica dentro de la navegación de verdad, con los repositorios en memoria. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,22 +70,91 @@ class PracticeTest {
     private val languages = FakeLanguageRepository().apply { active.value = mapOf("guest" to "de") }
     private val words = FakeVocabularyRepository()
     private val reporter = FakeErrorReporter()
+    private val messages = UserMessages()
+
+    /** Lo que pasa justo antes de leer las palabras de la partida. */
+    private var beforeGame: () -> Unit = {}
+    private var saveError: Exception? = null
+    private val gameWords =
+        object : VocabularyRepository by words {
+            override suspend fun getQueueCandidates(
+                userId: String,
+                languageCode: String,
+            ): List<QueueCandidate> {
+                beforeGame()
+                return words.getQueueCandidates(userId, languageCode)
+            }
+
+            override suspend fun addReviews(
+                userId: String,
+                reviews: List<ReviewLog>,
+                srsAfter: (Word, List<ReviewLog>) -> SrsState,
+            ) {
+                saveError?.let { throw it }
+                words.addReviews(userId, reviews, srsAfter)
+            }
+        }
     private val spanish = Locale.forLanguageTag("es")
     private val clock = Clock.systemUTC()
 
     @Test
     fun `tocar un modo abre la partida a pantalla completa y atras vuelve a Practica`() {
-        openPractice("uno", "dos", "tres", "cuatro")
+        openPractice("uno", "dos", "tres", "cuatro", sameTerm = false)
 
         compose.onNodeWithText("Contrarreloj").performClick()
 
-        compose.onNodeWithText("Contrarreloj").assertIsDisplayed()
+        compose.onNodeWithText("15 s").assertIsDisplayed()
+        compose.onNodeWithText("Término de uno").assertIsDisplayed()
         compose.onNodeWithText("Supervivencia").assertDoesNotExist()
         compose.onNodeWithText("Vocabulario").assertDoesNotExist()
 
         Espresso.pressBack()
 
         compose.onNodeWithText("Práctica").assertIsSelected()
+        assertEquals(emptyList<ReviewLog>(), words.savedReviews)
+    }
+
+    @Test
+    fun `S8 al responder la ultima palabra se guardan los repasos y se vuelve a Practica`() {
+        val translations = listOf("uno", "dos", "tres", "cuatro")
+        openPractice(*translations.toTypedArray(), sameTerm = false)
+        compose.onNodeWithText("Supervivencia").performClick()
+
+        // Las nuevas salen de la más antigua a la más reciente.
+        translations.forEach { translation ->
+            compose.onNodeWithText("Término de $translation").assertIsDisplayed()
+            compose.onNodeWithText(translation).performClick()
+            passFeedback()
+        }
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
+        assertEquals(listOf(Rating.GOOD, Rating.GOOD, Rating.GOOD, Rating.GOOD), words.savedReviews.map { it.rating })
+    }
+
+    @Test
+    fun `si al empezar ya no hay palabras suficientes vuelve a Practica con el aviso`() {
+        openPractice("uno", "dos", "tres", "cuatro", sameTerm = false)
+        beforeGame = { words.deleteWord("0") }
+
+        compose.onNodeWithText("Supervivencia").performClick()
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
+        compose.onNodeWithText("Ya no tienes suficientes palabras para jugar").assertIsDisplayed()
+    }
+
+    @Test
+    fun `si falla el guardado vuelve a Practica con un aviso`() {
+        openPractice("uno", "dos", "tres", "cuatro", sameTerm = false)
+        compose.onNodeWithText("Supervivencia").performClick()
+        saveError = IllegalStateException("disco lleno")
+
+        listOf("uno", "dos", "tres", "cuatro").forEach { translation ->
+            compose.onNodeWithText(translation).performClick()
+            passFeedback()
+        }
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
+        compose.onNodeWithText("Algo ha fallado. Inténtalo de nuevo.").assertIsDisplayed()
     }
 
     @Test
@@ -80,36 +168,71 @@ class PracticeTest {
         compose.onNodeWithText("Vocabulario").assertIsSelected()
     }
 
-    private fun openPractice(vararg translations: String) {
+    /** Deja pasar los 800 ms del resultado. */
+    private fun passFeedback() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900))
+        compose.waitForIdle()
+    }
+
+    private fun openPractice(
+        vararg translations: String,
+        sameTerm: Boolean = true,
+    ) {
         runBlocking {
-            translations.forEachIndexed {
-                index,
-                it,
-                ->
-                words.addWord("guest", newWord("$index", "de", "Umweg", it, null, spanish, Instant.EPOCH))
+            translations.forEachIndexed { index, translation ->
+                val term = if (sameTerm) "Umweg" else "Término de $translation"
+                words.addWord("guest", newWord("$index", "de", term, translation, null, spanish, Instant.EPOCH.plusSeconds(index.toLong())))
             }
         }
         val practice = PracticeViewModel(ObservePracticeStatus(accounts, languages, words, clock, reporter), GameConfig())
         val list = VocabularyViewModel(ObserveVocabulary(accounts, languages, words, reporter), SrsConfig(), { spanish })
         val addWord = AddWord(accounts, languages, words, { spanish }, { UUID.randomUUID().toString() }, clock, reporter)
         val getWord = GetWord(accounts, words, reporter)
+        val startGame =
+            StartGame(
+                accounts,
+                languages,
+                gameWords,
+                FsrsScheduler(),
+                SrsConfig(),
+                QuestionFactory(Random(seed = 1)) { UUID.randomUUID().toString() },
+                clock,
+                reporter,
+                Dispatchers.Unconfined,
+            )
+        val finishGame = FinishGame(gameWords, FsrsScheduler(), reporter)
         compose.setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
                 MainNavigation(
-                    remember { UserMessages() },
+                    messages,
                     backStacks,
                     entryProvider = { key, snackbarHostState ->
                         mainEntry(
                             key,
                             snackbarHostState,
                             backStacks,
+                            onMessage = messages::send,
                             onVocabularyEmptyChange = {},
                             vocabularyViewModel = { list },
                             wordFormViewModel = { wordId ->
                                 viewModel { WordFormViewModel(wordId, addWord, getWord, createSavedStateHandle()) }
                             },
                             practiceViewModel = { practice },
+                            gameViewModel = { mode ->
+                                viewModel {
+                                    GameViewModel(
+                                        mode,
+                                        startGame,
+                                        finishGame,
+                                        GameEngine(GameConfig()),
+                                        GameConfig(),
+                                        clock,
+                                        SystemClock::elapsedRealtime,
+                                        CoroutineScope(Dispatchers.Unconfined),
+                                    )
+                                }
+                            },
                         )
                     },
                 )

@@ -1,0 +1,308 @@
+package com.translateme.alvaro.feature.game
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import com.translateme.alvaro.ui.components.ProvideAppLayout
+import com.translateme.alvaro.ui.theme.AppTheme
+import com.translateme.alvaro.ui.theme.LightAppColors
+import com.translateme.alvaro.ui.theme.LightColors
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val TERM = "Umweg"
+private const val CORRECT = 1
+private const val WRONG = 3
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class GameScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val options = persistentListOf("puente", "rodeo", "esquina", "viaje")
+    private val events = mutableListOf<GameEvent>()
+    private var state by mutableStateOf<GameUiState>(playing())
+
+    @Test
+    fun `se ven el termino, las 4 opciones, la bandera, las vidas y los aciertos`() {
+        show(playing(status = GameStatusUi.Lives(remaining = 2, total = 3), score = 4))
+
+        compose.onNodeWithText("¿Qué significa?").assertIsDisplayed()
+        compose.onNodeWithText(TERM).assertIsDisplayed()
+        options.forEach { compose.onNodeWithText(it).assertIsDisplayed().assertIsEnabled() }
+        compose
+            .onNodeWithContentDescription("Rendirse")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("2 de 3 vidas").assertIsDisplayed()
+        compose.onNodeWithContentDescription("4 aciertos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `en Contrarreloj el marcador son los segundos, hacia arriba, y la barra`() {
+        show(playing(status = GameStatusUi.Time(GameClock.Paused(7_400), barMaxMillis = 15_000)))
+
+        compose.onNodeWithText("8 s").assertIsDisplayed()
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(7_400f / 15_000, 0f..1f))).assertIsDisplayed()
+        compose.onNodeWithContentDescription("vidas", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `por encima de 15 s la barra sigue llena`() {
+        show(playing(status = GameStatusUi.Time(GameClock.Paused(18_000), barMaxMillis = 15_000)))
+
+        compose.onNodeWithText("18 s").assertIsDisplayed()
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(1f, 0f..1f))).assertIsDisplayed()
+    }
+
+    @Test
+    fun `tocar una opcion responde a la pregunta que se ve`() {
+        show(playing(number = 7))
+
+        compose.onNodeWithText("esquina").performClick()
+
+        assertEquals(listOf(GameEvent.OptionSelected(questionNumber = 7, index = 2)), events)
+    }
+
+    @Test
+    fun `tocar la bandera pide rendirse`() {
+        show(playing())
+
+        compose.onNodeWithContentDescription("Rendirse").performClick()
+
+        assertEquals(listOf(GameEvent.SurrenderClicked), events)
+    }
+
+    @Test
+    fun `con un acierto, la opcion sale en verde con un icono y las demas bloqueadas`() {
+        show(playing(feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = CORRECT)))
+
+        assertMarked(CORRECT, LightAppColors.successContainer, LightAppColors.onSuccessContainer)
+        listOf(0, 2, 3).forEach { assertPlain(it) }
+        assertAnnounced("Correcto")
+    }
+
+    @Test
+    fun `con un fallo, la elegida sale en rojo y la correcta en verde, cada una con su icono`() {
+        show(playing(feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = WRONG)))
+
+        assertMarked(CORRECT, LightAppColors.successContainer, LightAppColors.onSuccessContainer)
+        assertMarked(WRONG, LightColors.errorContainer, LightColors.onErrorContainer)
+        listOf(0, 2).forEach { assertPlain(it) }
+        assertAnnounced("Incorrecto. La respuesta es rodeo")
+    }
+
+    @Test
+    fun `sin tiempo solo se marca la correcta`() {
+        show(playing(feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = null)))
+
+        assertMarked(CORRECT, LightAppColors.successContainer, LightAppColors.onSuccessContainer)
+        listOf(0, 2, 3).forEach { assertPlain(it) }
+        assertAnnounced("Incorrecto. La respuesta es rodeo")
+    }
+
+    @Test
+    fun `con el resultado en pantalla, tocar otra opcion no hace nada`() {
+        show(playing(feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = WRONG)))
+
+        options.forEach { compose.onNodeWithText(it).assertIsNotEnabled().performClick() }
+
+        assertEquals(emptyList<GameEvent>(), events)
+    }
+
+    @Test
+    fun `la siguiente pregunta sustituye a la anterior y se puede responder`() {
+        show(playing(feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = CORRECT)))
+
+        state = playing(number = 2, term = "Brücke")
+        compose.waitForIdle()
+
+        compose.onNodeWithText(TERM).assertDoesNotExist()
+        compose.onNodeWithText("Brücke").assertIsDisplayed()
+        compose.onNodeWithText("puente").assertIsEnabled().performClick()
+        assertEquals(listOf(GameEvent.OptionSelected(questionNumber = 2, index = 0)), events)
+    }
+
+    @Test
+    fun `en vertical el termino esta arriba y las opciones debajo`() {
+        show(playing())
+
+        assertOneColumn()
+        optionBounds().forEach { assertTrue("Alto: ${it.height}", it.height >= 68.dp) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w800dp-h1280dp-hdpi")
+    fun `en una tablet en vertical hay una columna de 600 dp como maximo`() {
+        show(playing())
+
+        assertOneColumn()
+        optionBounds().forEach {
+            assertTrue("Ancho: ${it.width}", it.width <= 600.dp)
+            assertTrue("Alto: ${it.height}", it.height >= 80.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w599dp-h400dp-land-hdpi")
+    fun `apaisada con menos de 600 dp de ancho hay una columna`() {
+        show(playing())
+
+        assertTrue(bounds(TERM).bottom <= optionBounds().first().top)
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w891dp-h411dp-land-hdpi")
+    fun `en un movil apaisado hay dos columnas sin scroll`() {
+        show(playing())
+
+        assertTwoColumns()
+        optionBounds().forEach { assertTrue("Alto: ${it.height}", it.height >= 64.dp) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w600dp-h320dp-land-hdpi")
+    fun `en el movil apaisado mas pequeño tambien caben sin scroll`() {
+        show(playing(status = GameStatusUi.Time(GameClock.Paused(15_000), barMaxMillis = 15_000)))
+
+        assertTwoColumns()
+        optionBounds().forEach { assertTrue("Alto: ${it.height}", it.height >= 48.dp) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w1280dp-h800dp-land-hdpi")
+    fun `en una tablet apaisada hay dos columnas sin scroll`() {
+        show(playing())
+
+        assertTwoColumns()
+    }
+
+    @Test
+    fun `las cuatro opciones miden lo mismo aunque una ocupe dos lineas`() {
+        show(playing(options = persistentListOf("sí", "dar un rodeo muy largo y lento", "no", "ya")))
+
+        assertEquals(1, optionBounds(listOf("sí", "dar un rodeo muy largo y lento", "no", "ya")).map { it.height }.distinct().size)
+    }
+
+    @Test
+    @Config(qualifiers = "es-rES-w360dp-h640dp-hdpi", fontScale = 2f)
+    fun `con la fuente al 200 se ve el termino y se llega a todas las opciones`() {
+        show(playing())
+
+        options.forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        compose.onNodeWithText(TERM).assertIsDisplayed()
+    }
+
+    private fun assertMarked(
+        index: Int,
+        container: Color,
+        content: Color,
+    ) {
+        val (background, hasIcon) = look(index, content)
+        assertEquals(options[index], container, background)
+        assertTrue("Sin icono: ${options[index]}", hasIcon)
+    }
+
+    private fun assertPlain(index: Int) {
+        val (background, hasIcon) = look(index, LightColors.onSurfaceVariant)
+        assertEquals(options[index], LightColors.surfaceContainer, background)
+        assertTrue("Con icono: ${options[index]}", !hasIcon)
+    }
+
+    /** El color del fondo y si hay algo pintado con [content] donde va el icono, a la izquierda del texto. */
+    private fun look(
+        index: Int,
+        content: Color,
+    ): Pair<Color, Boolean> {
+        val pixels = compose.onNodeWithText(options[index]).captureToImage().toPixelMap()
+        val iconArea = (0 until pixels.width / 6).flatMap { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
+        return pixels[pixels.width / 2, pixels.height / 8] to (content in iconArea)
+    }
+
+    private fun assertAnnounced(result: String) =
+        compose
+            .onNodeWithContentDescription(result)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+
+    private fun assertOneColumn() {
+        val options = optionBounds()
+        assertTrue(bounds(TERM).bottom <= options.first().top)
+        assertEquals(1, options.map { it.left }.distinct().size)
+        assertNoScroll()
+    }
+
+    private fun assertTwoColumns() {
+        val options = optionBounds()
+        assertTrue(options.all { bounds(TERM).right <= it.left })
+        assertEquals(1, options.map { it.left }.distinct().size)
+        assertNoScroll()
+    }
+
+    private fun assertNoScroll() {
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        optionBounds().forEach { assertTrue("Se sale: $it", it.top >= root.top && it.bottom <= root.bottom) }
+        val canScroll =
+            SemanticsMatcher("tiene scroll") { node ->
+                node.config.getOrElseNullable(SemanticsProperties.VerticalScrollAxisRange) { null }?.let { it.maxValue() > 0f } == true
+            }
+        compose.onNode(canScroll).assertDoesNotExist()
+    }
+
+    private fun optionBounds(texts: List<String> = options): List<DpRect> = texts.map(::bounds)
+
+    private fun bounds(text: String): DpRect = compose.onNode(hasText(text)).getUnclippedBoundsInRoot()
+
+    private fun playing(
+        number: Int = 1,
+        term: String = TERM,
+        options: ImmutableList<String> = persistentListOf("puente", "rodeo", "esquina", "viaje"),
+        status: GameStatusUi = GameStatusUi.Lives(remaining = 3, total = 3),
+        score: Int = 0,
+        feedback: FeedbackUi? = null,
+    ) = GameUiState.Playing(QuestionUi(number, term, "de", options), status, score, feedback)
+
+    private fun show(initial: GameUiState) {
+        state = initial
+        compose.setContent {
+            AppTheme { ProvideAppLayout { GameScreen(state, { events += it }, SnackbarHostState()) } }
+        }
+    }
+}

@@ -72,6 +72,20 @@
     </plurals>
     <string name="game_time_attack">Time attack</string>
     <string name="game_time_attack_description">%1$d s and +%2$d s per correct answer</string>
+    <string name="game_question">What does it mean?</string>
+    <string name="game_surrender">Give up</string>
+    <!-- Las vidas que quedan y las del principio, que deciden el plural. -->
+    <plurals name="game_lives">
+        <item quantity="one">%1$d of %2$d life</item>
+        <item quantity="other">%1$d of %2$d lives</item>
+    </plurals>
+    <plurals name="game_score">
+        <item quantity="one">%1$d correct answer</item>
+        <item quantity="other">%1$d correct answers</item>
+    </plurals>
+    <string name="game_seconds">%1$d s</string>
+    <string name="game_correct">Correct</string>
+    <string name="game_incorrect">Incorrect. The answer is %1$s</string>
 
     <string name="profile_empty">Here you\'ll see your friends, your latest games and your records.</string>
     <string name="settings">Settings</string>
@@ -102,5 +116,6 @@
     <string name="detail_empty">Select a word or add a new one</string>
 
     <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
+    <string name="message_not_enough_words">You no longer have enough words to play</string>
     <string name="message_unexpected_error">Something went wrong. Try again.</string>
 </resources>

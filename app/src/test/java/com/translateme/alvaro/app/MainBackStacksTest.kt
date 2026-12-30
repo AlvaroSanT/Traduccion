@@ -112,6 +112,17 @@ class MainBackStacksTest {
     }
 
     @Test
+    fun `cerrar la partida vuelve a Practica, y una segunda vez no hace nada`() {
+        backStacks.select(PracticeKey)
+        backStacks.openGame(GameMode.SURVIVAL)
+
+        backStacks.closeGame()
+        backStacks.closeGame()
+
+        assertEquals(PracticeKey, backStacks.visibleKey)
+    }
+
+    @Test
     fun `abrir otra palabra desde el formulario lo sustituye`() {
         backStacks.openWordForm()
 

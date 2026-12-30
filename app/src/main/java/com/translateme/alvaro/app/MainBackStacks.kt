@@ -61,6 +61,11 @@ class MainBackStacks(
         if (visibleKey !is GameKey) open(GameKey(mode))
     }
 
+    /** Solo si sigue abierta: mientras se va, aún puede volver a pedirlo. */
+    fun closeGame() {
+        if (visibleKey is GameKey) removeLast()
+    }
+
     /** Cambia el formulario abierto por el de otra palabra. Si ya no hay ninguno abierto, no hace nada. */
     fun replaceWordForm(wordId: String) {
         if (visibleKey is WordFormKey) selectedStack[selectedStack.lastIndex] = WordFormKey(wordId)
