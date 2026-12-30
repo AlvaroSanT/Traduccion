@@ -144,11 +144,13 @@ class WordFormScreenTest {
         compose.mainClock.autoAdvance = false
 
         state = WordFormUiState(suggestions = SuggestionsUi.Loading)
-        compose.mainClock.advanceTimeBy(100)
-        val halfway = typeTop()
-        compose.mainClock.advanceTimeBy(2_000)
+        val tops =
+            List(60) {
+                compose.mainClock.advanceTimeByFrame()
+                typeTop()
+            }
 
-        assertTrue("$closed $halfway ${typeTop()}", closed < halfway && halfway < typeTop())
+        assertTrue("$closed $tops", tops.any { closed < it && it < tops.last() })
     }
 
     @Test

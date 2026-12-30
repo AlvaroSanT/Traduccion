@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.compose.saveable
 import com.translateme.alvaro.domain.common.WriteResult
 import com.translateme.alvaro.domain.translation.TranslateWord
 import com.translateme.alvaro.domain.translation.TranslationCandidate
+import com.translateme.alvaro.domain.translation.TranslationResult
 import com.translateme.alvaro.domain.vocabulary.AddWord
 import com.translateme.alvaro.domain.vocabulary.AddWordResult
 import com.translateme.alvaro.domain.vocabulary.DeleteWord
@@ -28,15 +29,22 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
+
+/** Sin escribir en el término, lo que se espera antes de traducir. */
+private const val TRANSLATION_DELAY_MILLIS = 800L
 
 data class WordFormUiState(
     val isEditing: Boolean = false,
@@ -163,9 +171,15 @@ class WordFormViewModel
         private val isLoaded = savedState.getStateFlow(IS_LOADED, wordId == null)
         private val saving = MutableStateFlow(Saving())
         private val clearedCount = MutableStateFlow(0)
+        private val suggestions = MutableStateFlow<SuggestionsUi>(SuggestionsUi.Idle)
+        private var translating: Job? = null
+
+        /** El término que se está traduciendo o el de las sugerencias que se ven. */
+        private var requestedTerm: String? = null
 
         val uiState: StateFlow<WordFormUiState> =
             combine(snapshotFlow { texts() }, partOfSpeech, isLoaded, saving, clearedCount, ::uiStateOf)
+                .combine(suggestions) { state, suggestions -> state.copy(suggestions = suggestions) }
                 .stateIn(
                     viewModelScope,
                     SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -175,6 +189,8 @@ class WordFormViewModel
         init {
             // Tras la muerte del proceso ya están los campos, con lo que se hubiera cambiado.
             if (wordId != null && !isLoaded.value) load(wordId)
+            // Al editar no se traduce hasta US-66.
+            if (wordId == null) translateWhileTyping()
         }
 
         @AssistedFactory
@@ -185,9 +201,11 @@ class WordFormViewModel
         fun onEvent(event: WordFormEvent) =
             when (event) {
                 WordFormEvent.TermImeDone -> {
+                    translateNow()
                 }
 
                 is WordFormEvent.CandidateSelected -> {
+                    selectCandidate(event.index)
                 }
 
                 is WordFormEvent.PartOfSpeechToggled -> {
@@ -255,6 +273,123 @@ class WordFormViewModel
             }
         }
 
+        private fun translateWhileTyping() {
+            if (!savedState.contains(AUTOMATIC_TRANSLATION)) savedState[AUTOMATIC_TRANSLATION] = ""
+            viewModelScope.launch { snapshotFlow { translationField.text.toString() }.collect { checkTranslationOrigin() } }
+            // Tras la muerte del proceso, lo que se veía se pide otra vez.
+            val restoredTerm = term()
+            if (WordRules.validate(restoredTerm) == null && !isTranslationManual()) translate(restoredTerm, keepsChoice = true)
+            viewModelScope.launch { snapshotFlow { term() }.drop(1).collect(::onTermChanged) }
+        }
+
+        private fun onTermChanged(term: String) {
+            val isLoading = suggestions.value == SuggestionsUi.Loading
+            // "Hecho" ya la ha pedido.
+            if (isLoading && term == requestedTerm) return
+            translating?.cancel()
+            // Lo que se ve sigue ahí hasta la petición siguiente: si no, la zona se cerraría y se abriría a cada pausa.
+            if (isLoading) requestedTerm = null
+            when {
+                WordRules.validate(term) != null -> showSuggestions(null, SuggestionsUi.Idle)
+                term != requestedTerm -> translate(term, delayMillis = TRANSLATION_DELAY_MILLIS)
+            }
+        }
+
+        private fun translateNow() {
+            val term = term()
+            if (wordId == null && WordRules.validate(term) == null && term != requestedTerm) translate(term)
+        }
+
+        /** Cancela la petición anterior. Con [keepsChoice], la traducción que ya estaba se conserva si es una de las candidatas. */
+        private fun translate(
+            term: String,
+            delayMillis: Long = 0,
+            keepsChoice: Boolean = false,
+        ) {
+            translating?.cancel()
+            translating =
+                viewModelScope.launch {
+                    delay(delayMillis)
+                    showSuggestions(term, SuggestionsUi.Loading)
+                    show(term, translateWord(term), keepsChoice)
+                }
+        }
+
+        private fun show(
+            term: String,
+            result: TranslationResult,
+            keepsChoice: Boolean,
+        ) {
+            checkTranslationOrigin()
+            when (result) {
+                is TranslationResult.Success -> {
+                    showSuggestions(term, SuggestionsUi.Candidates(result.candidates.toImmutableList(), selectedIndex = null))
+                    if (isTranslationManual()) return
+                    val current = translationField.text.toString()
+                    val kept = if (keepsChoice) result.candidates.indexOfFirst { it.translation == current } else -1
+                    if (kept >= 0) markSelected(kept) else selectCandidate(0)
+                }
+
+                TranslationResult.NotFound -> {
+                    showSuggestions(term, SuggestionsUi.NotFound)
+                    clearAutomaticTranslation()
+                }
+
+                // Los avisos llegan con US-65. Sin término pedido, "Hecho" lo reintenta.
+                is TranslationResult.Failure -> {
+                    showSuggestions(null, SuggestionsUi.Idle)
+                    clearAutomaticTranslation()
+                }
+            }
+        }
+
+        private fun showSuggestions(
+            term: String?,
+            value: SuggestionsUi,
+        ) {
+            requestedTerm = term
+            suggestions.value = value
+        }
+
+        private fun selectCandidate(index: Int) {
+            val candidate = (suggestions.value as? SuggestionsUi.Candidates)?.items?.getOrNull(index) ?: return
+            setAutomaticTranslation(candidate.translation, candidate.partOfSpeech)
+            markSelected(index)
+        }
+
+        private fun markSelected(index: Int?) =
+            suggestions.update { if (it is SuggestionsUi.Candidates) it.copy(selectedIndex = index) else it }
+
+        /** La de otro término no vale para este. */
+        private fun clearAutomaticTranslation() {
+            if (!isTranslationManual()) setAutomaticTranslation("", null)
+        }
+
+        /** Sin [type], quita el que puso otra candidata, pero no el que se haya marcado a mano. */
+        private fun setAutomaticTranslation(
+            translation: String,
+            type: PartOfSpeech?,
+        ) {
+            savedState[AUTOMATIC_TRANSLATION] = translation
+            translationField.setTextAndPlaceCursorAtEnd(translation)
+            if (type != null || partOfSpeech.value == savedState.get<PartOfSpeech>(AUTOMATIC_PART_OF_SPEECH)) {
+                savedState[PART_OF_SPEECH] = type
+            }
+            savedState[AUTOMATIC_PART_OF_SPEECH] = type
+        }
+
+        /** Si el usuario ha cambiado la traducción pasa a ser manual, salvo que la haya vaciado: ahí no hay nada que respetar. */
+        private fun checkTranslationOrigin() {
+            val translation = translationField.text.toString()
+            if (translation == savedState.get<String>(AUTOMATIC_TRANSLATION)) return
+            savedState[AUTOMATIC_TRANSLATION] = "".takeIf { translation.isEmpty() }
+            markSelected(null)
+        }
+
+        private fun isTranslationManual() = savedState.get<String>(AUTOMATIC_TRANSLATION) == null
+
+        private fun term() = termField.text.toString().trim()
+
         /** Con cambios, pregunta antes. Si se está guardando o borrando, ya se cerrará al terminar. */
         private fun requestExit(result: WordFormResult) {
             if (saving.value.isActive) return
@@ -272,6 +407,7 @@ class WordFormViewModel
                 termField.clearText()
                 translationField.clearText()
                 savedState[PART_OF_SPEECH] = null
+                savedState[AUTOMATIC_PART_OF_SPEECH] = null
                 saving.value = Saving()
                 clearedCount.update { it + 1 }
             } else {
@@ -362,6 +498,10 @@ class WordFormViewModel
         private companion object {
             const val PART_OF_SPEECH = "partOfSpeech"
             const val IS_LOADED = "isLoaded"
+
+            // Lo último que puso una candidata. Sin traducción, la que hay es manual.
+            const val AUTOMATIC_TRANSLATION = "automaticTranslation"
+            const val AUTOMATIC_PART_OF_SPEECH = "automaticPartOfSpeech"
 
             // Cómo era la palabra al abrirla.
             const val ORIGINAL_TERM = "originalTerm"
