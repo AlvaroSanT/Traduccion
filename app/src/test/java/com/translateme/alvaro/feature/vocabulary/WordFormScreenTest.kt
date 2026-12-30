@@ -183,6 +183,21 @@ class WordFormScreenTest {
     }
 
     @Test
+    fun `antes de descartar pregunta segun sea nueva o no, con la accion segura arriba`() {
+        state = WordFormUiState(dialog = WordFormDialog.DiscardChanges)
+        show()
+        compose.onNodeWithText("¿Descartar la palabra?").assertIsDisplayed()
+
+        state = WordFormUiState(isEditing = true, dialog = WordFormDialog.DiscardChanges)
+        compose.onNodeWithText("¿Descartar los cambios?").assertIsDisplayed()
+
+        val keep = compose.onNodeWithText("Seguir editando").assertHeightIsAtLeast(48.dp).performClick()
+        val discard = compose.onNodeWithText("Descartar").assertHeightIsAtLeast(48.dp).performClick()
+        assertTrue(keep.getUnclippedBoundsInRoot().bottom <= discard.getUnclippedBoundsInRoot().top)
+        assertEquals(listOf(WordFormEvent.DialogDismissed, WordFormEvent.DiscardConfirmed), events)
+    }
+
+    @Test
     fun `al editar lo dice el titulo, y el teclado no se abre solo`() {
         state = WordFormUiState(isEditing = true)
         show()
