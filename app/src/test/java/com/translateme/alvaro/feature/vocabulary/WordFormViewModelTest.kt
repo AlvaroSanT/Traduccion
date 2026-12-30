@@ -65,6 +65,8 @@ class WordFormViewModelTest {
     private var onUpdate: suspend () -> Unit = {}
     private var onDelete: suspend () -> Unit = {}
     private val translator = FakeTranslator { found(house, home) }
+    private val onDevice = FakeTranslator()
+    private val connectivity = FakeConnectivity()
 
     @Test
     fun `empieza vacio y sin poder guardar`() =
@@ -814,7 +816,7 @@ class WordFormViewModelTest {
         }
 
     @Test
-    fun `si no se puede traducir se repliega, no toca lo escrito a mano y Hecho lo reintenta`() =
+    fun `si no se puede traducir avisa, no toca lo escrito a mano y Hecho lo reintenta`() =
         runTest {
             translator.answer = { TranslationResult.Failure(FailureReason.UNAVAILABLE) }
             val viewModel = collected(viewModel())
@@ -822,12 +824,75 @@ class WordFormViewModelTest {
             write(viewModel.termField, "Haus")
             advance(800)
 
-            assertEquals(WordFormUiState(canSave = true), viewModel.uiState.value)
+            assertEquals(WordFormUiState(suggestions = SuggestionsUi.Error, canSave = true), viewModel.uiState.value)
             assertEquals("casa", viewModel.translation())
 
             viewModel.onEvent(WordFormEvent.TermImeDone)
             settle()
             assertEquals(2, requests().size)
+        }
+
+    @Test
+    fun `T2 si el servicio falla se usa el modelo, y la candidata va marcada como sin conexion`() =
+        runTest {
+            translator.answer = { TranslationResult.Failure(FailureReason.UNAVAILABLE) }
+            onDevice.answer = { offline(home) }
+            val viewModel = translated("Haus")
+
+            val expected = SuggestionsUi.Candidates(listOf(home).toImmutableList(), selectedIndex = 0, isOffline = true)
+            assertEquals(expected, viewModel.uiState.value.suggestions)
+            assertEquals("hogar", viewModel.translation())
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `T3 sin conexion se usa el modelo, y al volver la conexion la marca desaparece`() =
+        runTest {
+            connectivity.connected = false
+            onDevice.answer = { offline(home) }
+            val viewModel = translated("Heim")
+            assertTrue((viewModel.uiState.value.suggestions as SuggestionsUi.Candidates).isOffline)
+            assertEquals(emptyList<String>(), requests())
+
+            connectivity.connected = true
+            write(viewModel.termField, "Haus")
+            advance(800)
+            assertEquals(candidates(0), viewModel.uiState.value.suggestions)
+        }
+
+    @Test
+    fun `T4 sin conexion y sin modelo avisa de que hay que escribirla, y se puede guardar a mano`() =
+        runTest {
+            connectivity.connected = false
+            assertManual(translated("Haus"), SuggestionsUi.ManualOnly)
+        }
+
+    @Test
+    fun `C2 con conexion, si el servicio falla y no hay modelo el error es generico, y se puede guardar a mano`() =
+        runTest {
+            translator.answer = { TranslationResult.Failure(FailureReason.UNAVAILABLE) }
+            assertManual(translated("Haus"), SuggestionsUi.Error)
+        }
+
+    @Test
+    fun `T6 si el servicio no encuentra traduccion lo dice, no se usa el modelo y se puede guardar a mano`() =
+        runTest {
+            translator.answer = { TranslationResult.NotFound }
+            assertManual(translated("Haus"), SuggestionsUi.NotFound)
+            assertEquals(0, onDevice.requests.size)
+        }
+
+    @Test
+    fun `si no se puede traducir, la candidata de otro termino se quita`() =
+        runTest {
+            val viewModel = translated("Haus")
+            connectivity.connected = false
+
+            write(viewModel.termField, "Maus")
+            advance(800)
+
+            assertEquals(WordFormUiState(suggestions = SuggestionsUi.ManualOnly), viewModel.uiState.value)
+            assertEquals("", viewModel.translation())
         }
 
     @Test
@@ -843,6 +908,24 @@ class WordFormViewModelTest {
         }
 
     private fun found(vararg candidates: TranslationCandidate) = TranslationResult.Success(TranslationSource.ONLINE, candidates.toList())
+
+    private fun offline(candidate: TranslationCandidate) = TranslationResult.Success(TranslationSource.ON_DEVICE, listOf(candidate))
+
+    /** Se ve [message], la traducción está vacía y al escribirla se guarda. */
+    private suspend fun TestScope.assertManual(
+        viewModel: WordFormViewModel,
+        message: SuggestionsUi,
+    ) {
+        assertEquals(WordFormUiState(suggestions = message), viewModel.uiState.value)
+        assertEquals("", viewModel.translation())
+
+        write(viewModel.translationField, "casa")
+        settle()
+        assertEquals(WordFormUiState(suggestions = message, canSave = true), viewModel.uiState.value)
+        viewModel.onEvent(WordFormEvent.SaveClicked)
+        settle()
+        assertEquals(listOf("Haus" to "casa"), saved().map { it.term to it.translation })
+    }
 
     private fun candidates(selectedIndex: Int?) = SuggestionsUi.Candidates(listOf(house, home).toImmutableList(), selectedIndex)
 
@@ -932,7 +1015,7 @@ class WordFormViewModelTest {
         val deleteWord = DeleteWord(accounts, repository, Clock.systemUTC(), reporter)
         val getWord = GetWord(accounts, repository, reporter)
         val translateWord =
-            TranslateWord(accounts, languages, translator, FakeTranslator(), FakeConnectivity(), { Locale.forLanguageTag("es") }, reporter)
+            TranslateWord(accounts, languages, translator, onDevice, connectivity, { Locale.forLanguageTag("es") }, reporter)
         return WordFormViewModel(wordId, addWord, updateWord, getWord, deleteWord, translateWord, SavedStateHandle())
     }
 
