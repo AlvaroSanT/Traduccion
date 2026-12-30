@@ -27,3 +27,6 @@ data class SrsState(
             )
     }
 }
+
+/** Si ya toca repasarla. Una palabra nueva no está pendiente: aún no hay nada que repasar. */
+fun SrsState.isPending(now: Instant): Boolean = fsrsState != FsrsState.NEW && due <= now

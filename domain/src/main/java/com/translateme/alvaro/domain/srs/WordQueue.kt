@@ -22,7 +22,7 @@ fun buildWordQueue(
     now: Instant,
 ): List<Word> {
     val (new, seen) = candidates.partition { it.word.srs.fsrsState == FsrsState.NEW }
-    val (pending, filler) = seen.partition { it.word.srs.due <= now }
+    val (pending, filler) = seen.partition { it.word.srs.isPending(now) }
     val (correctToday, rest) =
         filler.partition { it.lastCorrectAt != null && Duration.between(it.lastCorrectAt, now) < config.sameDayWindow }
     return listOf(

@@ -19,6 +19,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.R
 import com.translateme.alvaro.feature.home.HomeRoute
+import com.translateme.alvaro.feature.practice.PracticeRoute
+import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.profile.ProfileRoute
 import com.translateme.alvaro.feature.settings.LicensesRoute
 import com.translateme.alvaro.feature.settings.SettingsRoute
@@ -29,8 +31,9 @@ import com.translateme.alvaro.feature.vocabulary.WordFormViewModel
 import com.translateme.alvaro.ui.components.AppScaffold
 import com.translateme.alvaro.ui.components.LocalAppLayout
 import com.translateme.alvaro.ui.components.ScreenPreviews
-import com.translateme.alvaro.ui.components.labelRes
+import com.translateme.alvaro.ui.components.label
 import com.translateme.alvaro.ui.navigation.HomeKey
+import com.translateme.alvaro.ui.navigation.PracticeKey
 import com.translateme.alvaro.ui.navigation.ProfileKey
 import com.translateme.alvaro.ui.navigation.TopLevelKey
 import com.translateme.alvaro.ui.navigation.VocabularyKey
@@ -131,6 +134,7 @@ internal fun mainEntry(
     wordFormViewModel: @Composable (wordId: String?) -> WordFormViewModel = { wordId ->
         hiltViewModel<WordFormViewModel, WordFormViewModel.Factory> { it.create(wordId) }
     },
+    practiceViewModel: @Composable () -> PracticeViewModel = { hiltViewModel() },
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
@@ -169,8 +173,15 @@ internal fun mainEntry(
             NavEntry(key) { ProfileRoute(hiltViewModel(), { backStacks.open(SettingsKey) }, snackbarHostState) }
         }
 
-        is TopLevelKey -> {
-            NavEntry(key) { ProvisionalScreen(key.labelRes, snackbarHostState) }
+        PracticeKey -> {
+            NavEntry(key) {
+                PracticeRoute(practiceViewModel(), backStacks::openGame, backStacks::addWords, snackbarHostState)
+            }
+        }
+
+        // La partida llega con US-82.
+        is GameKey -> {
+            NavEntry(key) { ProvisionalScreen(key.mode.label, snackbarHostState) }
         }
 
         SettingsKey -> {

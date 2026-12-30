@@ -55,6 +55,26 @@
     <string name="destination_profile">Perfil</string>
 
     <string name="home_empty">Aquí verás las novedades de tus amigos.</string>
+    <plurals name="practice_due_words">
+        <item quantity="one">Tienes %1$d palabra para repasar</item>
+        <item quantity="many">Tienes %1$d de palabras para repasar</item>
+        <item quantity="other">Tienes %1$d palabras para repasar</item>
+    </plurals>
+    <plurals name="practice_missing_words">
+        <item quantity="one">Necesitas %1$d palabra más para jugar</item>
+        <item quantity="many">Necesitas %1$d de palabras más para jugar</item>
+        <item quantity="other">Necesitas %1$d palabras más para jugar</item>
+    </plurals>
+    <string name="practice_add_words">Añadir palabras</string>
+    <string name="game_survival">Supervivencia</string>
+    <plurals name="game_survival_description">
+        <item quantity="one">%1$d vida, sin tiempo</item>
+        <item quantity="many">%1$d de vidas, sin tiempo</item>
+        <item quantity="other">%1$d vidas, sin tiempo</item>
+    </plurals>
+    <string name="game_time_attack">Contrarreloj</string>
+    <string name="game_time_attack_description">%1$d s y +%2$d s por acierto</string>
+
     <string name="profile_empty">Aquí verás tus amigos, tus últimas partidas y tus récords.</string>
     <string name="settings">Ajustes</string>
     <string name="settings_account">Cuenta</string>
