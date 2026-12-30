@@ -896,15 +896,119 @@ class WordFormViewModelTest {
         }
 
     @Test
-    fun `al editar no se traduce`() =
+    fun `al editar, cambiar el termino trae candidatas, y la traduccion y el tipo guardados no cambian hasta tocar una`() =
         runTest {
+            translator.answer = { found(house, TranslationCandidate("alojar", PartOfSpeech.VERB)) }
             val viewModel = collected(editing())
 
             write(viewModel.termField, "Haus")
-            viewModel.onEvent(WordFormEvent.TermImeDone)
+            advance(799)
+            assertEquals(emptyList<String>(), requests())
+            advance(1)
+
+            assertEquals(listOf("Haus"), requests())
+            assertNull(viewModel.selectedIndex())
+            assertEquals("rodeo", viewModel.translation())
+            assertEquals(PartOfSpeech.NOUN, viewModel.uiState.value.partOfSpeech)
+            assertTrue(viewModel.uiState.value.canSave)
+
+            viewModel.onEvent(WordFormEvent.CandidateSelected(1))
+            settle()
+            assertEquals(1, viewModel.selectedIndex())
+            assertEquals("alojar", viewModel.translation())
+            assertEquals(PartOfSpeech.VERB, viewModel.uiState.value.partOfSpeech)
+
+            viewModel.onEvent(WordFormEvent.SaveClicked)
+            settle()
+            assertEquals(listOf("Haus" to "alojar"), saved().map { it.term to it.translation })
+        }
+
+    @Test
+    fun `al editar, sin cambiar el termino no se traduce, aunque cambie lo demas o se pulse Hecho`() =
+        runTest {
+            val viewModel = collected(editing())
             advance(2_000)
 
+            write(viewModel.termField, " Umweg ")
+            listOf("desvío", "").forEach {
+                write(viewModel.translationField, it)
+                viewModel.onEvent(WordFormEvent.PartOfSpeechToggled(PartOfSpeech.VERB))
+                viewModel.onEvent(WordFormEvent.TermImeDone)
+                advance(2_000)
+            }
+
             assertEquals(emptyList<String>(), requests())
+            assertEquals(SuggestionsUi.Idle, viewModel.uiState.value.suggestions)
+        }
+
+    @Test
+    fun `al editar, Hecho traduce el termino cambiado sin esperar`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.termField, "Haus")
+
+            viewModel.onEvent(WordFormEvent.TermImeDone)
+            settle()
+
+            assertEquals(candidates(null), viewModel.uiState.value.suggestions)
+            assertEquals("rodeo", viewModel.translation())
+        }
+
+    @Test
+    fun `al editar, volver al termino guardado repliega las candidatas del otro y no pide nada`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.termField, "Haus")
+            advance(800)
+            assertEquals(candidates(null), viewModel.uiState.value.suggestions)
+
+            write(viewModel.termField, "Umweg")
+            advance(2_000)
+
+            assertEquals(SuggestionsUi.Idle, viewModel.uiState.value.suggestions)
+            assertEquals(listOf("Haus"), requests())
+            assertEquals("rodeo", viewModel.translation())
+        }
+
+    @Test
+    fun `al editar, volver al termino guardado con la candidata de otro la sustituye por una suya`() =
+        runTest {
+            val viewModel = collected(editing())
+            write(viewModel.termField, "Haus")
+            advance(800)
+            viewModel.onEvent(WordFormEvent.CandidateSelected(0))
+            settle()
+            translator.answer = { found(TranslationCandidate("desvío", PartOfSpeech.NOUN)) }
+
+            write(viewModel.termField, "Umweg")
+            settle()
+            assertFalse(viewModel.uiState.value.canSave)
+            advance(800)
+
+            assertEquals(listOf("Haus", "Umweg"), requests())
+            assertEquals("desvío", viewModel.translation())
+            assertTrue(viewModel.uiState.value.canSave)
+        }
+
+    @Test
+    fun `al editar, si no se puede traducir avisa y la traduccion guardada sigue`() =
+        runTest {
+            val failures =
+                listOf(
+                    TranslationResult.NotFound to SuggestionsUi.NotFound,
+                    TranslationResult.Failure(FailureReason.UNAVAILABLE) to SuggestionsUi.Error,
+                )
+            val viewModel = collected(editing())
+            failures.forEachIndexed { index, (result, message) ->
+                translator.answer = { result }
+                write(viewModel.termField, "Haus$index")
+                advance(800)
+
+                val expected =
+                    WordFormUiState(isEditing = true, partOfSpeech = PartOfSpeech.NOUN, suggestions = message, canSave = true)
+                assertEquals(expected, viewModel.uiState.value)
+                assertEquals("rodeo", viewModel.translation())
+            }
         }
 
     private fun found(vararg candidates: TranslationCandidate) = TranslationResult.Success(TranslationSource.ONLINE, candidates.toList())
