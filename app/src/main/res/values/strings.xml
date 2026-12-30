@@ -94,6 +94,17 @@
     <string name="game_seconds">%1$d s</string>
     <string name="game_correct">Correct</string>
     <string name="game_incorrect">Incorrect. The answer is %1$s</string>
+    <string name="summary_title">Game summary</string>
+    <plurals name="summary_failed_count">
+        <item quantity="one">%1$d mistake</item>
+        <item quantity="other">%1$d mistakes</item>
+    </plurals>
+    <string name="summary_vocabulary_completed">You\'ve reviewed all your vocabulary!</string>
+    <string name="summary_failed">Incorrect</string>
+    <string name="summary_correct">Correct</string>
+    <string name="summary_play_again">Play again</string>
+    <string name="summary_back">Back</string>
+    <string name="summary_save_failed">Your progress couldn\'t be saved</string>
 
     <string name="profile_empty">Here you\'ll see your friends, your latest games and your records.</string>
     <string name="settings">Settings</string>
@@ -101,6 +112,16 @@
     <string name="settings_about">About</string>
     <string name="settings_delete_vocabulary">Delete vocabulary</string>
     <string name="settings_delete_language_vocabulary">Delete %1$s vocabulary</string>
+    <string name="settings_delete_vocabulary_title">Delete all your %1$s vocabulary?</string>
+    <plurals name="settings_delete_vocabulary_text">
+        <item quantity="one">%1$d word and its review history will be deleted on all your devices. This can\'t be undone.</item>
+        <item quantity="other">%1$d words and their review history will be deleted on all your devices. This can\'t be undone.</item>
+    </plurals>
+    <plurals name="settings_delete_vocabulary_text_guest">
+        <item quantity="one">%1$d word and its review history will be deleted. This can\'t be undone.</item>
+        <item quantity="other">%1$d words and their review history will be deleted. This can\'t be undone.</item>
+    </plurals>
+    <string name="settings_vocabulary_deleted">Vocabulary deleted</string>
     <string name="settings_link_google">Link with Google</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_version">Version</string>
