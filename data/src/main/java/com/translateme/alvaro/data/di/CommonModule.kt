@@ -3,6 +3,7 @@ package com.translateme.alvaro.data.di
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.SystemClock
+import androidx.work.WorkManager
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.translateme.alvaro.data.common.AndroidConnectivity
 import com.translateme.alvaro.data.common.CrashlyticsErrorReporter
@@ -53,4 +54,9 @@ object CommonModule {
     fun provideConnectivity(
         @ApplicationContext context: Context,
     ): Connectivity = AndroidConnectivity(context.getSystemService(ConnectivityManager::class.java))
+
+    @Provides
+    fun provideWorkManager(
+        @ApplicationContext context: Context,
+    ): WorkManager = WorkManager.getInstance(context)
 }

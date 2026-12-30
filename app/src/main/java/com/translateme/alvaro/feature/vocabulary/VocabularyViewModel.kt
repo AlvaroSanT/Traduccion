@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.common.ApplicationScope
 import com.translateme.alvaro.domain.common.WriteResult
+import com.translateme.alvaro.domain.language.ModelStatus
+import com.translateme.alvaro.domain.language.ObserveActiveLanguage
+import com.translateme.alvaro.domain.language.ObserveModelStatus
 import com.translateme.alvaro.domain.srs.MasteryLevel
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.srs.masteryLevel
@@ -22,12 +25,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -43,6 +49,8 @@ data class VocabularyUiState(
     /** Con alguno se ve el aviso para deshacerlos. */
     val pendingDeletionCount: Int = 0,
     val errorMessage: VocabularyError? = null,
+    /** El de [language]. `null` hasta que se conoce, o si faltan modelos y nadie los ha pedido. */
+    val modelStatus: ModelStatus? = null,
 )
 
 sealed interface VocabularyContent {
@@ -85,6 +93,8 @@ class VocabularyViewModel
     @Inject
     constructor(
         observeVocabulary: ObserveVocabulary,
+        observeActiveLanguage: ObserveActiveLanguage,
+        observeModelStatus: ObserveModelStatus,
         observePendingDeletionCount: ObservePendingDeletionCount,
         private val deleteWord: DeleteWord,
         private val undoDeletions: UndoDeletions,
@@ -98,6 +108,14 @@ class VocabularyViewModel
         // Si falla, ya está informado: sin aviso no se puede deshacer, pero la lista se sigue viendo.
         private val pendingDeletionCount = observePendingDeletionCount().catch { emit(0) }.conflate()
 
+        // Si falla, ya está informado: solo se deja de ver el indicador. La lista no espera a conocerlo.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val modelStatus =
+            observeActiveLanguage()
+                .flatMapLatest { code -> if (code == null) flowOf(null) else observeModelStatus(code).onStart { emit(null) } }
+                .catch { emit(null) }
+                .conflate()
+
         val uiState: StateFlow<VocabularyUiState> =
             observeVocabulary()
                 .map { it.toUiState() }
@@ -108,6 +126,7 @@ class VocabularyViewModel
                 // Para que el aviso salga aunque falle antes de la primera lista.
                 .onStart { emit(lastState()) }
                 .combine(pendingDeletionCount) { state, count -> state.copy(pendingDeletionCount = count) }
+                .combine(modelStatus) { state, status -> state.copy(modelStatus = status) }
                 .combine(errorMessage) { state, error -> state.copy(errorMessage = error) }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), VocabularyUiState())
 

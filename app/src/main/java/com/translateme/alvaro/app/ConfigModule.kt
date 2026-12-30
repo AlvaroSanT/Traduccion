@@ -5,6 +5,7 @@ import com.translateme.alvaro.BuildConfig
 import com.translateme.alvaro.R
 import com.translateme.alvaro.domain.game.GameConfig
 import com.translateme.alvaro.domain.srs.SrsConfig
+import com.translateme.alvaro.feature.language.DownloadNotice
 import com.translateme.alvaro.feature.settings.AppVersion
 import com.translateme.alvaro.ui.components.InterfaceLocale
 import dagger.Module
@@ -25,6 +26,10 @@ object ConfigModule {
 
     @Provides
     fun gameConfig() = GameConfig()
+
+    @Provides
+    fun downloadNotice(userMessages: UserMessages) =
+        DownloadNotice { language, megabytes -> userMessages.send(UserMessage.DownloadingLanguage(language.displayName, megabytes)) }
 
     @Provides
     fun interfaceLocale(

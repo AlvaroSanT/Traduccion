@@ -1,6 +1,7 @@
 package com.translateme.alvaro.domain.language
 
 import com.translateme.alvaro.domain.account.FakeAccountRepository
+import com.translateme.alvaro.domain.common.FakeConnectivity
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.FakeLanguageRepository.Selection
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
@@ -22,13 +23,28 @@ class SelectStudyLanguageTest {
     private val accounts = FakeAccountRepository().apply { session.value = guestSession }
     private val languages = FakeLanguageRepository()
     private val vocabulary = FakeVocabularyRepository()
+    private val models = FakeModelRepository()
+    private val connectivity = FakeConnectivity()
     private val reporter = FakeErrorReporter()
-    private val selectStudyLanguage = SelectStudyLanguage(accounts, languages, vocabulary, Clock.fixed(now, ZoneOffset.UTC), reporter)
+    private var device = "es-ES"
+    private val selectStudyLanguage =
+        SelectStudyLanguage(
+            accounts,
+            languages,
+            vocabulary,
+            models,
+            connectivity,
+            { Locale.forLanguageTag(device) },
+            Clock.fixed(now, ZoneOffset.UTC),
+            reporter,
+        )
 
     @Test
     fun `el idioma elegido pasa a ser el activo del usuario de la sesion`() =
         runTest {
-            assertEquals(SelectLanguageResult.Selected, selectStudyLanguage("de"))
+            models.downloaded = setOf("de", "es")
+
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = null), selectStudyLanguage("de"))
 
             assertEquals(listOf(Selection("guest", "de", now)), languages.selections)
         }
@@ -51,9 +67,59 @@ class SelectStudyLanguageTest {
         runTest {
             languages.active.value = mapOf("guest" to "de")
 
-            assertEquals(SelectLanguageResult.Selected, selectStudyLanguage("de"))
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = null), selectStudyLanguage("de"))
 
             assertEquals(emptyList<Selection>(), languages.selections)
+            assertEquals(emptyList<Pair<String, String>>(), models.downloads)
+        }
+
+    @Test
+    fun `C4 el primer idioma descarga dos modelos, unos 60 MB`() =
+        runTest {
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = 60), selectStudyLanguage("de"))
+
+            assertEquals(listOf("de" to "es"), models.downloads)
+        }
+
+    @Test
+    fun `C5 el segundo idioma descarga solo el suyo, unos 30 MB`() =
+        runTest {
+            selectStudyLanguage("de")
+            models.downloaded = setOf("en", "de", "es")
+
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = 30), selectStudyLanguage("fr"))
+
+            assertEquals(listOf("de" to "es", "fr" to "es"), models.downloads)
+        }
+
+    @Test
+    fun `el ingles no cuenta, ni para estudiarlo ni para traducir a el`() =
+        runTest {
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = 30), selectStudyLanguage("en"))
+            device = "eu-ES"
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = 30), selectStudyLanguage("de"))
+        }
+
+    @Test
+    fun `sin conexion la descarga queda pedida, pero no se dice que haya empezado`() =
+        runTest {
+            connectivity.connected = false
+
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = null), selectStudyLanguage("de"))
+
+            assertEquals(listOf("de" to "es"), models.downloads)
+        }
+
+    @Test
+    fun `si no se puede pedir la descarga el idioma queda elegido y se informa`() =
+        runTest {
+            val error = IllegalStateException()
+            models.onDownload = { throw error }
+
+            assertEquals(SelectLanguageResult.Selected(downloadMegabytes = null), selectStudyLanguage("de"))
+
+            assertEquals("de", languages.active.value["guest"])
+            assertEquals(listOf<Throwable>(error), reporter.reported)
         }
 
     @Test
@@ -64,6 +130,7 @@ class SelectStudyLanguageTest {
 
             assertEquals(SelectLanguageResult.Unexpected, selectStudyLanguage("de"))
             assertEquals(listOf<Throwable>(error), reporter.reported)
+            assertEquals(emptyList<Pair<String, String>>(), models.downloads)
         }
 
     @Test

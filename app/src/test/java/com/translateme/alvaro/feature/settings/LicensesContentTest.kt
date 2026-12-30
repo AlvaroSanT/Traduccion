@@ -54,7 +54,7 @@ class LicensesContentTest {
         val all = content.libraries + content.fonts
 
         assertEquals("Sin licencia", emptyList<String>(), all.filter { it.licenses.isEmpty() }.map { it.id })
-        // Las condiciones de los SDK de Google (Play Core, Play Integrity y Android) se enlazan: no son de código
+        // Las condiciones de los SDK de Google (Play Core, Play Integrity, ML Kit y Android) se enlazan: no son de código
         // abierto. Si aparece otra, falta su fichero en app/aboutlibraries/licenses.
         val linked = all.flatMap { it.licenses }.filter { it.text == null }.toSet()
         assertEquals(
@@ -62,6 +62,7 @@ class LicensesContentTest {
                 "https://developer.android.com/google/play/integrity/overview#tos",
                 "https://developer.android.com/guide/playcore/license",
                 "https://developer.android.com/studio/terms.html",
+                "https://developers.google.com/ml-kit/terms",
             ),
             linked.map { it.url }.toSet(),
         )

@@ -3,6 +3,9 @@ package com.translateme.alvaro.ui.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -23,6 +26,8 @@ import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -179,6 +184,22 @@ class ComponentsTest {
             .performClick()
 
         assertEquals(listOf("Alemán"), events)
+    }
+
+    @Test
+    fun `el boton de idioma indica que se esta descargando, sin porcentaje, y se puede tocar`() {
+        var isDownloading by mutableStateOf(true)
+        show { LanguageButton(LanguageUi("de", "Alemán"), onClick = { events += "Alemán" }, isDownloading = isDownloading) }
+
+        val downloading = hasText("Alemán") and hasStateDescription("Descargando…")
+        compose.onNode(downloading).performClick()
+        assertEquals(listOf("Alemán"), events)
+
+        // El indicador no es otro elemento más para TalkBack: el botón ya lo dice.
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertDoesNotExist()
+
+        isDownloading = false
+        compose.onNode(downloading).assertDoesNotExist()
     }
 
     @Test

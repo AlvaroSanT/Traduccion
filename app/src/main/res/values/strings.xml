@@ -24,6 +24,9 @@
     <string name="language_picker_mine">Your languages</string>
     <string name="language_picker_all">All languages</string>
     <string name="language_picker_no_results">No language matches “%1$s”</string>
+    <string name="language_downloading">Downloading…</string>
+    <string name="language_waiting_for_connection">Will download when there\'s a connection</string>
+    <string name="language_download_failed">Couldn\'t download</string>
 
     <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
     <string name="vocabulary_add">Add</string>
@@ -159,5 +162,7 @@
     <string name="message_game_interrupted">The game was interrupted and wasn\'t saved</string>
     <string name="message_not_enough_words">You no longer have enough words to play</string>
     <string name="message_word_deleted">This word was deleted on another device</string>
+    <!-- El nombre del idioma y los MB que ocupa, más o menos. -->
+    <string name="message_downloading_language">Downloading %1$s to use it offline (about %2$d MB)</string>
     <string name="message_unexpected_error">Something went wrong. Try again.</string>
 </resources>

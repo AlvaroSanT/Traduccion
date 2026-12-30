@@ -137,6 +137,9 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    // Los trabajos están en :data. Aquí solo se le dice a WorkManager que los crea Hilt.
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.androidx.work.runtime)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

@@ -43,6 +43,12 @@ class MainActivity : ComponentActivity() {
         keepSplashWhileLoading()
     }
 
+    /** También al cambiar el idioma del dispositivo con la app abierta: la pantalla se vuelve a crear. */
+    override fun onStart() {
+        super.onStart()
+        viewModel.onAppOpened()
+    }
+
     /** El sistema quita la splash al dibujar el primer fotograma, así que no se dibuja hasta saber qué pila se ve. */
     private fun keepSplashWhileLoading() {
         var isReady = false
