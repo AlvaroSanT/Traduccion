@@ -184,6 +184,35 @@ class WordFormScreenTest {
     }
 
     @Test
+    fun `solo la traduccion sin conexion lleva su etiqueta, encima de la candidata, y TalkBack la lee`() {
+        state = WordFormUiState(suggestions = CANDIDATES)
+        show()
+        compose.onNodeWithText("Traducción sin conexión").assertDoesNotExist()
+
+        state = WordFormUiState(suggestions = CANDIDATES.copy(isOffline = true))
+        val label = compose.onNodeWithText("Traducción sin conexión").assertIsDisplayed()
+        label.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+        val candidate = compose.onNodeWithText("rodeo").assertIsDisplayed().assertIsSelected()
+        assertTrue(label.getUnclippedBoundsInRoot().bottom <= candidate.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun `si no se puede traducir lo dice debajo de la traduccion, y TalkBack lo lee`() {
+        show()
+
+        mapOf(
+            SuggestionsUi.ManualOnly to "Sin conexión y con el idioma aún sin descargar: escribe la traducción tú.",
+            SuggestionsUi.Error to "Algo ha fallado. Inténtalo de nuevo.",
+        ).forEach { (suggestions, text) ->
+            state = WordFormUiState(suggestions = suggestions)
+            val message = compose.onNodeWithText(text).assertIsDisplayed()
+            message.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+            assertTrue(message.getUnclippedBoundsInRoot().top >= field("Traducción").getUnclippedBoundsInRoot().bottom)
+        }
+        compose.onNodeWithText("conexión", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `el teclado empieza en mayuscula en los dos campos, sin tocar lo escrito`() {
         show()
 

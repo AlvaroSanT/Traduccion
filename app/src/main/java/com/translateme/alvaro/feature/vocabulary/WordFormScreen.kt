@@ -1,5 +1,6 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.EaseOut
@@ -325,7 +326,15 @@ private fun ColumnScope.SuggestionsZone(
                 }
 
                 SuggestionsUi.NotFound -> {
-                    NoTranslation()
+                    Message(R.string.word_form_no_translation)
+                }
+
+                SuggestionsUi.ManualOnly -> {
+                    Message(R.string.word_form_manual_only)
+                }
+
+                SuggestionsUi.Error -> {
+                    Message(R.string.message_unexpected_error)
                 }
             }
         }
@@ -343,7 +352,8 @@ private fun Translating() =
 private fun Candidates(
     candidates: SuggestionsUi.Candidates,
     onSelect: (Int) -> Unit,
-) {
+) = Column(verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.xs)) {
+    if (candidates.isOffline) OfflineLabel()
     val count = candidates.items.size
     val description = pluralStringResource(R.plurals.word_form_translations, count, count)
     CandidateList(
@@ -359,8 +369,16 @@ private fun Candidates(
 }
 
 @Composable
-private fun NoTranslation() =
-    SuggestionsText(stringResource(R.string.word_form_no_translation), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+private fun OfflineLabel() =
+    Row(horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.s), verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_cloud_off), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Message(R.string.word_form_offline)
+    }
+
+@Composable
+private fun Message(
+    @StringRes text: Int,
+) = SuggestionsText(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 
 @Composable
 private fun SuggestionsText(
@@ -470,6 +488,34 @@ private fun TranslatedWordFormScreenPreview() =
 @Composable
 private fun NotFoundWordFormScreenPreview() =
     Preview(WordFormUiState(suggestions = SuggestionsUi.NotFound), term = "Umwegg", translation = "")
+
+@ScreenPreviews
+@Composable
+private fun OfflineWordFormScreenPreview() =
+    Preview(
+        state =
+            WordFormUiState(
+                suggestions =
+                    SuggestionsUi.Candidates(
+                        items = persistentListOf(TranslationCandidate("Rodeo", partOfSpeech = null)),
+                        selectedIndex = 0,
+                        isOffline = true,
+                    ),
+                canSave = true,
+            ),
+        term = "Umweg",
+        translation = "Rodeo",
+    )
+
+@ScreenPreviews
+@Composable
+private fun ManualOnlyWordFormScreenPreview() =
+    Preview(WordFormUiState(suggestions = SuggestionsUi.ManualOnly), term = "Umweg", translation = "")
+
+@ScreenPreviews
+@Composable
+private fun FailedTranslationWordFormScreenPreview() =
+    Preview(WordFormUiState(suggestions = SuggestionsUi.Error), term = "Umweg", translation = "")
 
 /** En un sheet o en un panel como los de la app, que no se pueden usar aquí. */
 @Composable

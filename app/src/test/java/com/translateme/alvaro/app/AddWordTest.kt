@@ -592,7 +592,7 @@ class WordFormProcessDeathTest {
         assertNotSame(original, restored)
         assertEquals("Maus", restored.termField.text.toString())
         assertEquals("", restored.translationField.text.toString())
-        assertEquals(WordFormUiState(), restored.uiState.value)
+        assertEquals(WordFormUiState(suggestions = SuggestionsUi.Error), restored.uiState.value)
         second.pause().stop().destroy()
         settle()
     }

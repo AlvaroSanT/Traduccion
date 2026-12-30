@@ -4,13 +4,13 @@ import com.google.mlkit.common.model.RemoteModelManager
 import com.translateme.alvaro.data.BuildConfig
 import com.translateme.alvaro.data.language.MlKitModelClient
 import com.translateme.alvaro.data.language.ModelClient
+import com.translateme.alvaro.data.translation.OnDeviceTranslator
 import com.translateme.alvaro.data.translation.RemoteTranslator
 import com.translateme.alvaro.data.translation.TranslationApi
 import com.translateme.alvaro.data.translation.TranslationConfig
-import com.translateme.alvaro.domain.translation.FailureReason
+import com.translateme.alvaro.data.translation.openMlKitTranslator
 import com.translateme.alvaro.domain.translation.OnDevice
 import com.translateme.alvaro.domain.translation.Online
-import com.translateme.alvaro.domain.translation.TranslationResult
 import com.translateme.alvaro.domain.translation.Translator
 import dagger.Module
 import dagger.Provides
@@ -43,17 +43,11 @@ object NetworkModule {
     @Provides
     internal fun provideModelClient(): ModelClient = MlKitModelClient(RemoteModelManager.getInstance())
 
-    /** Provisional: hasta US-65 no se traduce con ML Kit, y es como si no hubiera ningún modelo descargado. */
+    /** Uno para toda la app: mantiene abierto el traductor del último par. */
     @Provides
+    @Singleton
     @OnDevice
-    internal fun provideOnDeviceTranslator(): Translator =
-        object : Translator {
-            override suspend fun translate(
-                text: String,
-                from: String,
-                to: String,
-            ) = TranslationResult.Failure(FailureReason.UNAVAILABLE)
-        }
+    internal fun provideOnDeviceTranslator(models: ModelClient): Translator = OnDeviceTranslator(models, ::openMlKitTranslator)
 }
 
 internal fun translationApi(
