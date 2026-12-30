@@ -32,7 +32,7 @@ internal fun WordEntity.toDomain() =
 /** Una palabra que Firestore todavía no conoce: queda marcada para subir con [pendingRevision]. */
 internal fun Word.toNewEntity(
     userId: String,
-    pendingRevision: String,
+    pendingRevision: String?,
 ) = WordEntity(
     id = id,
     userId = userId,
@@ -85,7 +85,7 @@ internal fun WordEntity.withSrs(srs: SrsState) =
 /** Lo que queda de una palabra borrada: sin textos ni tipo, y marcada para subir con [pendingRevision]. */
 internal fun WordEntity.toTombstone(
     deletedAt: Long,
-    pendingRevision: String,
+    pendingRevision: String?,
 ) = copy(
     term = "",
     normalizedTerm = "",
