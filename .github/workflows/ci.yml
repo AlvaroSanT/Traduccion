@@ -135,6 +135,14 @@ jobs:
           node-version: 22
       - run: npm ci
         working-directory: worker
+      # La base de datos solo se crea la primera vez.
+      - run: |
+          npx wrangler d1 info translateme || npx wrangler d1 create translateme --location weur
+          npx wrangler d1 migrations apply translateme --remote
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

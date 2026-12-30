@@ -1,13 +1,20 @@
-import { isAuthenticated } from "./auth";
+import { authenticate, type User } from "./auth";
+import { readCache, writeCache } from "./cache";
 import { chain, type Translation, translate } from "./chain";
+import { cleanUp } from "./cleanup";
 import { parseInput, readBody } from "./input";
+import { countTranslation } from "./limits";
 import type { Provider } from "./providers/provider";
 
 export interface Env {
+  DB: D1Database;
   FIREBASE_PROJECT_ID: string;
+  DAILY_LIMIT: number;
+  GUEST_DAILY_LIMIT: number;
 }
 
-type Result = { status: 200; body: Translation } | { status: number; body: { error: string } };
+type Result =
+  { status: 200; body: Translation; cached: boolean } | { status: number; body: { error: string } };
 
 const failure = (status: number, error: string): Result => ({ status, body: { error } });
 
@@ -28,6 +35,7 @@ export async function handle(
   const { status, body } = result;
   console.log({
     provider: "provider" in body ? body.provider : null,
+    cached: "cached" in result && result.cached,
     latencyMs: Date.now() - start,
     status,
   });
@@ -40,21 +48,36 @@ async function respond(request: Request, env: Env, providers: Provider[]): Promi
   const body = await readBody(request);
   if (body === undefined) return failure(400, "invalid_input");
 
-  let authenticated: boolean;
+  let user: User | undefined;
   try {
-    authenticated = await isAuthenticated(request, env.FIREBASE_PROJECT_ID);
+    user = await authenticate(request, env.FIREBASE_PROJECT_ID);
   } catch {
     return failure(503, "auth_unavailable");
   }
-  if (!authenticated) return failure(401, "unauthorized");
+  if (!user) return failure(401, "unauthorized");
 
   const input = parseInput(body);
   if (!input) return failure(400, "invalid_input");
 
+  // Sin caché se puede seguir. Sin saber el límite no: se gastaría cupo sin control.
+  const saved = await readCache(env.DB, input).catch(() => undefined);
+  if (saved) return { status: 200, body: saved, cached: true };
+
+  let allowed: boolean;
+  try {
+    allowed = await countTranslation(user, env);
+  } catch {
+    return failure(503, "limit_unavailable");
+  }
+  if (!allowed) return failure(429, "daily_limit");
+
   const translation = await translate(input, providers);
-  return translation ? { status: 200, body: translation } : failure(502, "providers_failed");
+  if (!translation) return failure(502, "providers_failed");
+  await writeCache(env.DB, input, translation).catch(() => {});
+  return { status: 200, body: translation, cached: false };
 }
 
 export default {
   fetch: (request, env) => handle(request, env),
+  scheduled: (_controller, env) => cleanUp(env.DB),
 } satisfies ExportedHandler<Env>;
