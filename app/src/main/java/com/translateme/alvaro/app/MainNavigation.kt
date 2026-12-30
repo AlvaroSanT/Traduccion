@@ -141,6 +141,7 @@ private fun UserMessage.text(resources: Resources): String =
         UserMessage.GameInterrupted -> resources.getString(R.string.message_game_interrupted)
         UserMessage.NotEnoughWords -> resources.getString(R.string.message_not_enough_words)
         UserMessage.WordDeleted -> resources.getString(R.string.message_word_deleted)
+        is UserMessage.DownloadingLanguage -> resources.getString(R.string.message_downloading_language, languageName, megabytes)
         UserMessage.UnexpectedError -> resources.getString(R.string.message_unexpected_error)
     }
 

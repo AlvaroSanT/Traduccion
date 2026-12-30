@@ -62,7 +62,6 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
-    implementation(libs.androidx.work.runtime)
 
     implementation(libs.androidx.datastore.preferences)
 
@@ -80,6 +79,9 @@ dependencies {
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.firestore)
     implementation(libs.kotlinx.coroutines.play.services)
+
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.mlkit.translate)
 
     testImplementation(testFixtures(project(":domain")))
     testImplementation(libs.androidx.work.testing)

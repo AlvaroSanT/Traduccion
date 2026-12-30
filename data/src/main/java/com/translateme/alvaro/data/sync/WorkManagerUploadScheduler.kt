@@ -11,14 +11,12 @@ import com.translateme.alvaro.data.local.UserDao
 import com.translateme.alvaro.domain.sync.UploadScheduler
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-import javax.inject.Provider
 
 /** Un trabajo por usuario, que sobrevive a cerrar la app y espera a tener red. */
 internal class WorkManagerUploadScheduler
     @Inject
     constructor(
-        /** Se pide al usarlo: WorkManager se configura con el grafo de Hilt ya creado. */
-        private val workManager: Provider<WorkManager>,
+        private val workManager: WorkManager,
         private val userDao: UserDao,
         private val config: SyncConfig,
     ) : UploadScheduler {
@@ -34,7 +32,7 @@ internal class WorkManagerUploadScheduler
                         config.firstRetryDelay.inWholeMilliseconds,
                         TimeUnit.MILLISECONDS,
                     ).build()
-            workManager.get().enqueueUniqueWork(uploadWorkName(userId), ExistingWorkPolicy.REPLACE, request)
+            workManager.enqueueUniqueWork(uploadWorkName(userId), ExistingWorkPolicy.REPLACE, request)
         }
     }
 

@@ -1,13 +1,13 @@
 package com.translateme.alvaro.app
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -21,6 +21,8 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.espresso.Espresso
+import com.translateme.alvaro.IdleMainLooperRule
+import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.ui.theme.AppTheme
 import kotlinx.coroutines.runBlocking
@@ -38,7 +40,10 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-mdpi")
 class ChangeLanguageTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val idleMainLooper = IdleMainLooperRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val vocabulary = Vocabulary()
@@ -53,7 +58,7 @@ class ChangeLanguageTest {
         compose.setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
-                val userMessages = remember { UserMessages() }
+                val userMessages = vocabulary.userMessages
                 MainNavigation(
                     userMessages,
                     backStacks,
@@ -99,6 +104,18 @@ class ChangeLanguageTest {
         compose.onNodeWithText("Afrikáans").performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Afrikáans") and hasText("0 palabras")).assertIsDisplayed()
+    }
+
+    @Test
+    fun `C5 al elegir uno que no esta descargado, Vocabulario avisa de la descarga y el boton la indica`() {
+        vocabulary.models.downloaded = setOf("en", "de", "es")
+        vocabulary.models.statuses.value = mapOf(("af" to "es") to ModelStatus.DOWNLOADING)
+        openPicker()
+
+        choose("Afrikáans")
+
+        compose.onNodeWithText("Descargando Afrikáans para usarlo sin conexión (unos 30 MB)").assertIsDisplayed()
+        compose.onNode(hasText("Afrikáans") and hasStateDescription("Descargando…")).assertIsDisplayed()
     }
 
     @Test

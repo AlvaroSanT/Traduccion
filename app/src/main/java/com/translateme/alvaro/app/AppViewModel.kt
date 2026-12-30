@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.translateme.alvaro.domain.account.AppState
 import com.translateme.alvaro.domain.account.ObserveAppState
 import com.translateme.alvaro.domain.common.ApplicationScope
+import com.translateme.alvaro.domain.language.DownloadMissingModels
 import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,7 @@ class AppViewModel
     constructor(
         observeAppState: ObserveAppState,
         private val confirmDeletions: ConfirmDeletions,
+        private val downloadMissingModels: DownloadMissingModels,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         val uiState: StateFlow<AppUiState> =
@@ -49,6 +51,11 @@ class AppViewModel
         /** Se ha salido de Vocabulario: ya no se puede deshacer lo borrado. */
         fun onVocabularyLeft() {
             applicationScope.launch { confirmDeletions() }
+        }
+
+        /** Puede haber cambiado el idioma del dispositivo, y con él, el de traducción. */
+        fun onAppOpened() {
+            applicationScope.launch { downloadMissingModels() }
         }
 
         private fun isLoading() = uiState.value == AppUiState.Loading

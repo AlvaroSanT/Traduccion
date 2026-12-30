@@ -12,6 +12,7 @@ class App :
     Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
 
+    /** WorkManager la pide la primera vez que se usa. */
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 }

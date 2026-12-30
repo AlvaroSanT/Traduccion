@@ -67,7 +67,7 @@ class UploadWorkTest {
             database,
             database.wordDao(),
             database.reviewLogDao(),
-            WorkManagerUploadScheduler({ workManager }, database.userDao(), SyncConfig()),
+            WorkManagerUploadScheduler(workManager, database.userDao(), SyncConfig()),
         ) { "revision-${++lastId}" }
 
     @After

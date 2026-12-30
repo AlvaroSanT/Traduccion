@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.translateme.alvaro.R
+import com.translateme.alvaro.domain.language.ModelStatus
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppSnackbarHost
 import com.translateme.alvaro.ui.components.BackButton
@@ -161,8 +162,16 @@ private fun LanguageList(
         }
         if (state.myLanguages.isNotEmpty()) {
             item { SectionTitle(stringResource(R.string.language_picker_mine), width) }
-            items(state.myLanguages) { (language, wordCount, isActive) ->
-                LanguageRow(language, { onEvent(LanguagePickerEvent.LanguageSelected(language.code)) }, width, wordCount, isActive)
+            items(state.myLanguages) { (language, wordCount, isActive, modelStatus) ->
+                LanguageRow(
+                    language = language,
+                    onClick = { onEvent(LanguagePickerEvent.LanguageSelected(language.code)) },
+                    modifier = width,
+                    wordCount = wordCount,
+                    isActive = isActive,
+                    modelStatus = modelStatus,
+                    onRetryClick = { onEvent(LanguagePickerEvent.RetryDownloadClicked(language.code)) },
+                )
             }
         }
         if (state.allLanguages.isNotEmpty()) {
@@ -216,8 +225,8 @@ private fun ChangeLanguagePickerScreenPreview() =
             isFirstTime = false,
             myLanguages =
                 persistentListOf(
-                    StudyLanguageUi(LanguageUi("de", "Alemán"), wordCount = 128, isActive = true),
-                    StudyLanguageUi(LanguageUi("fr", "Francés"), wordCount = 1, isActive = false),
+                    StudyLanguageUi(LanguageUi("de", "Alemán"), wordCount = 128, isActive = true, ModelStatus.DOWNLOADING),
+                    StudyLanguageUi(LanguageUi("fr", "Francés"), wordCount = 1, isActive = false, ModelStatus.FAILED),
                 ),
             allLanguages = previewLanguages.filter { it.code != "de" }.toImmutableList(),
         ),
