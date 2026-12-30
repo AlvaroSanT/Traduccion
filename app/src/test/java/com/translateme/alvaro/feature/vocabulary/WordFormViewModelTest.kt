@@ -199,9 +199,22 @@ class WordFormViewModelTest {
             val viewModel = collected(filled())
 
             viewModel.onEvent(WordFormEvent.CloseRequested)
+            viewModel.onEvent(WordFormEvent.DiscardConfirmed)
             runCurrent()
 
             assertEquals(WordFormResult.Close, viewModel.uiState.value.result)
+            assertEquals(0, addings)
+        }
+
+    @Test
+    fun `cerrar sin nada escrito no pregunta`() =
+        runTest {
+            val viewModel = collected(viewModel())
+
+            viewModel.onEvent(WordFormEvent.CloseRequested)
+            runCurrent()
+
+            assertEquals(WordFormUiState(result = WordFormResult.Close), viewModel.uiState.value)
             assertEquals(0, addings)
         }
 

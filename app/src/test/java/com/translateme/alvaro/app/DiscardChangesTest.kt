@@ -60,6 +60,7 @@ class DiscardChangesTest {
                 vocabulary.add(newWord("$index", "de", term, translation, null, Locale.forLanguageTag("es"), Instant.EPOCH))
             }
         }
+        vocabulary.languages.wordCounts.value = mapOf("guest" to mapOf("de" to 2))
         compose.setContent {
             AppTheme {
                 val backStacks = rememberMainBackStacks()
@@ -77,6 +78,7 @@ class DiscardChangesTest {
                             vocabularyViewModel = { vocabulary.list },
                             wordFormViewModel = { wordId -> viewModel { vocabulary.form(wordId, createSavedStateHandle()) } },
                             practiceViewModel = { vocabulary.practice },
+                            languagePickerViewModel = { viewModel { vocabulary.languagePicker() } },
                         )
                     },
                 )
@@ -217,6 +219,40 @@ class DiscardChangesTest {
         compose.onNodeWithText("Contrarreloj").assertIsDisplayed()
 
         tap("Vocabulario")
+        compose.onNodeWithText(EMPTY_DETAIL).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `con dos paneles y cambios, el boton de idioma pregunta, y al descartar abre la seleccion`() {
+        editUmweg()
+
+        tap("Alemán")
+        compose.onNodeWithText(DISCARD_CHANGES).assertIsDisplayed()
+        tap("Seguir editando")
+        compose.onNodeWithText("Tus idiomas").assertDoesNotExist()
+        field("Traducción").assertTextContains("desvío")
+
+        tap("Alemán")
+        tap("Descartar")
+        compose.onNodeWithText("Tus idiomas").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Atrás").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(EMPTY_DETAIL).assertIsDisplayed()
+        compose.onNodeWithText(UMWEG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun `con dos paneles y sin cambios, el boton de idioma abre la seleccion sin preguntar`() {
+        tap(UMWEG)
+
+        tap("Alemán")
+        compose.onNodeWithText("Tus idiomas").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Atrás").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText(EMPTY_DETAIL).assertIsDisplayed()
     }
 
