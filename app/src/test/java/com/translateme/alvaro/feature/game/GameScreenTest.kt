@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -49,6 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val TERM = "Umweg"
 private const val CORRECT = 1
 private const val WRONG = 3
+private const val LIFE_LOST_MILLIS = 300L
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
@@ -81,6 +83,56 @@ class GameScreenTest {
             .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("2 de 3 vidas").assertIsDisplayed()
         compose.onNodeWithContentDescription("4 aciertos").assertIsDisplayed()
+    }
+
+    @Test
+    fun `las vidas que quedan son corazones blancos`() {
+        show(playing())
+
+        repeat(3) { heart -> assertTrue("Corazón $heart", heartPixels(heart).any { it == LightAppColors.onGameSurface }) }
+        repeat(3) { heart -> assertTrue("Corazón $heart", heartPixels(heart).none { it == LightAppColors.gameAccent }) }
+    }
+
+    @Test
+    fun `al perder una vida, su corazon crece y se desvanece en 300 ms sin dejar contorno`() {
+        show(playing())
+        val whole = paintedWidth(heart = 2)
+        compose.mainClock.autoAdvance = false
+
+        loseLife()
+        compose.mainClock.advanceTimeBy(LIFE_LOST_MILLIS / 2)
+
+        val halfway = paintedWidth(heart = 2)
+        assertTrue("De $whole a $halfway", halfway > whole)
+        assertTrue("Sigue opaco", heartPixels(heart = 2).none { it == LightAppColors.onGameSurface })
+        assertEquals(listOf(whole, whole), listOf(paintedWidth(heart = 0), paintedWidth(heart = 1)))
+
+        // El fotograma de más es el que tarda en empezar.
+        compose.mainClock.advanceTimeBy(LIFE_LOST_MILLIS / 2 + 32)
+
+        assertLost(heart = 2)
+        compose.onNodeWithContentDescription("2 de 3 vidas").assertIsDisplayed()
+    }
+
+    @Test
+    fun `con las animaciones desactivadas la vida se pierde sin animacion`() {
+        motionScale.scaleFactor = 0f
+        show(playing())
+        compose.mainClock.autoAdvance = false
+
+        loseLife()
+
+        assertLost(heart = 2)
+    }
+
+    @Test
+    fun `una vida que ya estaba perdida no se vuelve a animar al recrear la pantalla`() {
+        compose.mainClock.autoAdvance = false
+
+        show(playing(status = GameStatusUi.Lives(remaining = 2, total = 3)))
+        compose.mainClock.advanceTimeByFrame()
+
+        assertLost(heart = 2)
     }
 
     @Test
@@ -270,6 +322,33 @@ class GameScreenTest {
         val pixels = compose.onNodeWithText(options[index]).captureToImage().toPixelMap()
         val iconArea = (0 until pixels.width / 6).flatMap { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
         return pixels[pixels.width / 2, pixels.height / 8] to (content in iconArea)
+    }
+
+    /** Falla la pregunta que se ve y deja pasar los fotogramas en los que se entera la pantalla. */
+    private fun loseLife() {
+        // Con el reloj parado, el cambio no llega a la pantalla si no se avisa.
+        Snapshot.withMutableSnapshot {
+            state =
+                playing(
+                    status = GameStatusUi.Lives(remaining = 2, total = 3),
+                    feedback = FeedbackUi(correctIndex = CORRECT, selectedIndex = WRONG),
+                )
+        }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+    }
+
+    /** Donde estaba el corazón no queda nada, tampoco el contorno. */
+    private fun assertLost(heart: Int) = assertEquals("Queda algo pintado", 0, paintedWidth(heart))
+
+    /** Cuántas columnas de píxeles del hueco del corazón tienen algo que no es el fondo. */
+    private fun paintedWidth(heart: Int): Int = heartColumns(heart).count { column -> column.any { it != LightAppColors.gameSurface } }
+
+    private fun heartPixels(heart: Int): List<Color> = heartColumns(heart).flatten()
+
+    private fun heartColumns(heart: Int): List<List<Color>> {
+        val pixels = compose.onNodeWithContentDescription("de 3 vidas", substring = true).captureToImage().toPixelMap()
+        val width = pixels.width / 3
+        return (heart * width until (heart + 1) * width).map { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
     }
 
     private fun assertAnnounced(result: String) =

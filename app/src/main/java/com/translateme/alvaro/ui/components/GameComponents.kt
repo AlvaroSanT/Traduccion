@@ -2,6 +2,7 @@ package com.translateme.alvaro.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.theme.AppTheme
 import com.translateme.alvaro.ui.theme.LocalAppColors
@@ -46,6 +49,9 @@ import com.translateme.alvaro.ui.theme.LocalAppSpacing
 val GameTopBarHeight = 56.dp
 val TimeBarHeight = 12.dp
 
+private val HeartSize = 28.dp
+private const val LIFE_LOST_MILLIS = 300
+private const val LIFE_LOST_SCALE = 1.3f
 private val OptionIconSize = 24.dp
 private const val OPTION_MAX_LINES = 2
 private const val OPTION_COLOR_MILLIS = 150
@@ -85,29 +91,38 @@ fun GameTopBar(
     }
 }
 
-/** Las vidas que quedan, rellenas, y las perdidas, solo con su contorno. */
+/** Las vidas que quedan. Las perdidas dejan su hueco vacío, para que las demás no se muevan. */
 @Composable
 fun LivesIndicator(
     remaining: Int,
     total: Int,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalAppColors.current
     val spokenLives = pluralStringResource(R.plurals.game_lives, total, remaining, total)
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = spokenLives },
         horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.xs),
     ) {
-        repeat(total) { index ->
-            val isLeft = index < remaining
-            Icon(
-                painter = painterResource(if (isLeft) R.drawable.ic_favorite_filled else R.drawable.ic_favorite),
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = if (isLeft) colors.gameAccent else colors.gameInactive,
-            )
-        }
+        repeat(total) { index -> Heart(isLeft = index < remaining) }
     }
+}
+
+/** Al perderse, crece y se desvanece. */
+@Composable
+private fun Heart(isLeft: Boolean) {
+    val lost by animateFloatAsState(if (isLeft) 0f else 1f, tween(LIFE_LOST_MILLIS))
+    Icon(
+        painter = painterResource(R.drawable.ic_favorite_filled),
+        contentDescription = null,
+        modifier =
+            Modifier.size(HeartSize).graphicsLayer {
+                val scale = lerp(1f, LIFE_LOST_SCALE, lost)
+                scaleX = scale
+                scaleY = scale
+                alpha = 1f - lost
+            },
+        tint = LocalAppColors.current.onGameSurface,
+    )
 }
 
 /** El tiempo que queda, de 0 a 1. Es una función para que, en cada fotograma, solo se vuelva a dibujar. */

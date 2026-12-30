@@ -182,6 +182,39 @@ class GameViewModelTest {
         }
 
     @Test
+    fun `G5 un fallo con una vida se ve 800 ms sin vidas y despues sale el resumen`() =
+        runTest {
+            givenWords(6)
+            val viewModel = viewModel()
+            repeat(2) { answerAndPass(viewModel, isCorrect = false) }
+            assertEquals(GameStatusUi.Lives(remaining = 1, total = 3), viewModel.playing.status)
+
+            viewModel.answer(viewModel.correctIndex + 1)
+            pass(FEEDBACK_MILLIS - 1)
+
+            assertEquals(3, viewModel.playing.question.number)
+            assertEquals(GameStatusUi.Lives(remaining = 0, total = 3), viewModel.playing.status)
+            pass(1)
+            assertEquals(3, viewModel.finished.summary.failed.size)
+        }
+
+    @Test
+    fun `G10 con 6 palabras y sin fallos termina con 3 vidas y el vocabulario completado`() =
+        runTest {
+            givenWords(6)
+            val viewModel = viewModel()
+            repeat(5) { answerAndPass(viewModel, isCorrect = true) }
+
+            viewModel.answer(viewModel.correctIndex)
+
+            assertEquals(6, viewModel.playing.question.number)
+            assertEquals(GameStatusUi.Lives(remaining = 3, total = 3), viewModel.playing.status)
+            pass(FEEDBACK_MILLIS)
+            assertEquals(6, viewModel.finished.summary.correct.size)
+            assertEquals(true, viewModel.finished.summary.isVocabularyCompleted)
+        }
+
+    @Test
     fun `en Contrarreloj el tiempo se para durante el resultado y la partida termina al acabarse`() =
         runTest {
             givenWords(6)
