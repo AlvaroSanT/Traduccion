@@ -1,6 +1,7 @@
 package com.translateme.alvaro.feature.game
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
@@ -74,6 +75,8 @@ import com.translateme.alvaro.ui.components.AnswerOptionButton
 import com.translateme.alvaro.ui.components.AnswerOptionState
 import com.translateme.alvaro.ui.components.AppLayout
 import com.translateme.alvaro.ui.components.AppSnackbarHost
+import com.translateme.alvaro.ui.components.ConfirmDialog
+import com.translateme.alvaro.ui.components.DialogAction
 import com.translateme.alvaro.ui.components.FullScreenLoading
 import com.translateme.alvaro.ui.components.GameTopBar
 import com.translateme.alvaro.ui.components.GameTopBarHeight
@@ -200,6 +203,8 @@ private fun PlayingContent(
 ) {
     // Debajo de la barra de navegación están las opciones, no el bloque azul.
     LightSystemBarIcons(navigationBar = false)
+    BackHandler { onEvent(GameEvent.SurrenderClicked) }
+    if (state.isSurrenderDialogVisible) SurrenderDialog(onEvent)
     val name = stringResource(state.status.mode.label)
     BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = name }) {
         if (maxWidth > maxHeight && maxWidth >= TwoColumnsMinWidth) {
@@ -209,6 +214,19 @@ private fun PlayingContent(
         }
     }
 }
+
+/** Rendirse no va en rojo: lo respondido se guarda. */
+@Composable
+private fun SurrenderDialog(onEvent: (GameEvent) -> Unit) =
+    ConfirmDialog(
+        title = stringResource(R.string.game_surrender_title),
+        actions =
+            listOf(
+                DialogAction(stringResource(R.string.game_keep_playing)) { onEvent(GameEvent.SurrenderDismissed) },
+                DialogAction(stringResource(R.string.game_surrender)) { onEvent(GameEvent.SurrenderConfirmed) },
+            ),
+        onDismissRequest = { onEvent(GameEvent.SurrenderDismissed) },
+    )
 
 @Composable
 private fun OneColumn(
@@ -510,6 +528,11 @@ private fun TimeAttackGameScreenPreview() =
 
 @ScreenPreviews
 @Composable
+private fun SurrenderGameScreenPreview() =
+    Preview(GameStatusUi.Lives(remaining = 2, total = 3), feedback = null, isSurrenderDialogVisible = true)
+
+@ScreenPreviews
+@Composable
 private fun SummaryGameScreenPreview() =
     Preview(GameUiState.Finished(previewSummary(isVocabularyCompleted = true), canPlayAgain = true, saveFailed = false))
 
@@ -541,12 +564,14 @@ private fun previewSummary(isVocabularyCompleted: Boolean): GameSummaryUi {
 private fun Preview(
     status: GameStatusUi,
     feedback: FeedbackUi?,
+    isSurrenderDialogVisible: Boolean = false,
 ) = Preview(
     GameUiState.Playing(
         question = QuestionUi(number = 5, "Umweg", "de", persistentListOf("puente", "rodeo", "esquina", "viaje")),
         status = status,
         score = 4,
         feedback = feedback,
+        isSurrenderDialogVisible = isSurrenderDialogVisible,
     ),
 )
 

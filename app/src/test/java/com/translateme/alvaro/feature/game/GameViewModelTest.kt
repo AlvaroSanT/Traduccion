@@ -422,7 +422,11 @@ class GameViewModelTest {
 
             viewModel.surrender()
 
-            assertEquals(listOf("término 1"), viewModel.finished.summary.correct.map { it.term })
+            assertEquals(
+                listOf("término 1"),
+                viewModel.finished.summary.correct
+                    .map { it.term },
+            )
             assertEquals(1, words.savedReviews.size)
         }
 
@@ -457,7 +461,11 @@ class GameViewModelTest {
             assertEquals(null, checkNotNull(viewModel.playing.feedback).selectedIndex)
             pass(FEEDBACK_MILLIS)
 
-            assertEquals(listOf("término 1"), viewModel.finished.summary.failed.map { it.term })
+            assertEquals(
+                listOf("término 1"),
+                viewModel.finished.summary.failed
+                    .map { it.term },
+            )
             assertEquals(listOf(Rating.AGAIN), words.savedReviews.map { it.rating })
         }
 
@@ -472,7 +480,11 @@ class GameViewModelTest {
             advanceTimeBy(15_000)
             viewModel.onEvent(GameEvent.SurrenderConfirmed)
 
-            assertEquals(listOf("término 1"), viewModel.finished.summary.failed.map { it.term })
+            assertEquals(
+                listOf("término 1"),
+                viewModel.finished.summary.failed
+                    .map { it.term },
+            )
         }
 
     @Test

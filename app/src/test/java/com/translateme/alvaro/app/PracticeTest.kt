@@ -145,6 +145,7 @@ class PracticeTest {
         openPractice(*translations, sameTerm = false)
         compose.onNodeWithText("Supervivencia").performClick()
 
+        compose.onNodeWithText("Término de uno").assertIsDisplayed()
         Espresso.pressBack()
         compose.onNodeWithText("Seguir jugando").performClick()
         compose.onNodeWithText("¿Te rindes?").assertDoesNotExist()

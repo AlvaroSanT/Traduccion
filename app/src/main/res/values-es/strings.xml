@@ -83,6 +83,8 @@
     <string name="game_time_attack_description">%1$d s y +%2$d s por acierto</string>
     <string name="game_question">¿Qué significa?</string>
     <string name="game_surrender">Rendirse</string>
+    <string name="game_surrender_title">¿Te rindes?</string>
+    <string name="game_keep_playing">Seguir jugando</string>
     <!-- Las vidas que quedan y las del principio, que deciden el plural. -->
     <plurals name="game_lives">
         <item quantity="one">%1$d de %2$d vida</item>
