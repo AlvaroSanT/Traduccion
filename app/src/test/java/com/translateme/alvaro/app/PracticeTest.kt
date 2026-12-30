@@ -340,6 +340,7 @@ class PracticeTest {
                                         startGame,
                                         finishGame,
                                         observeStatus,
+                                        getWord,
                                         GameEngine(GameConfig()),
                                         GameConfig(),
                                         clock,

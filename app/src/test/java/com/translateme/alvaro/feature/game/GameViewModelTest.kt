@@ -20,6 +20,7 @@ import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
 import com.translateme.alvaro.domain.vocabulary.newWord
@@ -712,6 +713,36 @@ class GameViewModelTest {
         }
 
     @Test
+    fun `si el tiempo se acaba en segundo plano y despues muere el proceso, se cierra sin aviso`() =
+        runTest {
+            givenWords(5)
+            val savedState = SavedStateHandle()
+            viewModel(mode = GameMode.TIME_ATTACK, savedState = savedState)
+            pass(6_000)
+
+            // El sistema lo recoge al salir: lo que cambie después no llega.
+            val savedOnStop = savedState.copy()
+            pass(10_000)
+            assertEquals(1, words.savedReviews.size)
+
+            assertEquals(GameUiState.Aborted(AbortReason.SUMMARY_CLOSED), viewModelAfterDeath(savedOnStop).uiState.value)
+        }
+
+    @Test
+    fun `los repasos de partidas anteriores no cuentan como guardados de la interrumpida`() =
+        runTest {
+            givenWords(5)
+            val viewModel = viewModel()
+            answerAndPass(viewModel, isCorrect = false)
+            viewModel.surrender()
+            pass(24 * 60 * 60_000)
+            val savedState = SavedStateHandle()
+            viewModel(savedState = savedState)
+
+            assertEquals(GameUiState.Aborted(AbortReason.INTERRUPTED), viewModelAfterDeath(savedState).uiState.value)
+        }
+
+    @Test
     fun `si el proceso muere al jugar otra vez, esa partida se ha interrumpido`() =
         runTest {
             givenWords(4)
@@ -734,8 +765,9 @@ class GameViewModelTest {
         }
 
     /** Otro ViewModel con una copia de lo que el sistema ha guardado del primero. */
-    private fun TestScope.viewModelAfterDeath(savedState: SavedStateHandle) =
-        viewModel(savedState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) }))
+    private fun TestScope.viewModelAfterDeath(savedState: SavedStateHandle) = viewModel(savedState = savedState.copy())
+
+    private fun SavedStateHandle.copy() = SavedStateHandle(keys().associateWith { get<Any?>(it) })
 
     private suspend fun givenWords(count: Int) =
         (1..count).forEach {
@@ -791,6 +823,7 @@ class GameViewModelTest {
             StartGame(accounts, languages, repository, FsrsScheduler(), SrsConfig(), questions, clock, reporter, dispatcher),
             FinishGame(repository, FsrsScheduler(), reporter),
             ObservePracticeStatus(accounts, languages, repository, clock, reporter),
+            GetWord(accounts, repository, reporter),
             GameEngine(GameConfig()),
             GameConfig(),
             clock,

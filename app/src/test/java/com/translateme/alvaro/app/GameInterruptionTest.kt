@@ -2,6 +2,7 @@ package com.translateme.alvaro.app
 
 import android.os.Bundle
 import android.os.Looper
+import android.os.Parcel
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,6 +31,7 @@ import com.translateme.alvaro.domain.srs.FsrsScheduler
 import com.translateme.alvaro.domain.srs.ReviewLog
 import com.translateme.alvaro.domain.srs.SrsConfig
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
+import com.translateme.alvaro.domain.vocabulary.GetWord
 import com.translateme.alvaro.domain.vocabulary.newWord
 import com.translateme.alvaro.feature.game.GameViewModel
 import com.translateme.alvaro.feature.practice.PracticeViewModel
@@ -155,6 +157,18 @@ class GameInterruptionTest {
         compose.onNodeWithText("¿Qué significa?").assertIsDisplayed()
     }
 
+    @Test
+    fun `si el tiempo se acaba en segundo plano y despues muere el proceso, se vuelve a Practica sin aviso`() {
+        compose.onNodeWithText("Contrarreloj").performClick()
+        compose.onNodeWithText("15 s").assertIsDisplayed()
+
+        killAndRestore(away = Duration.ofSeconds(20))
+
+        compose.onNodeWithText("Práctica").assertIsSelected()
+        compose.onNodeWithText(INTERRUPTED).assertDoesNotExist()
+        assertEquals(1, GameActivity.data.words.savedReviews.size)
+    }
+
     /** Las opciones que se ven, de arriba abajo. */
     private fun shownOptions(): List<String> =
         TRANSLATIONS
@@ -171,17 +185,25 @@ class GameInterruptionTest {
         pass(Duration.ofMillis(900))
     }
 
-    private fun killAndRestore() {
-        val saved = Bundle()
-        controller
-            .pause()
-            .stop()
-            .saveInstanceState(saved)
-            .destroy()
+    /** El proceso muere después de [away] en segundo plano. */
+    private fun killAndRestore(away: Duration = Duration.ZERO) {
+        val state = Bundle()
+        controller.pause().stop().saveInstanceState(state)
+        val saved = state.written()
+        pass(away)
+        controller.destroy()
         // Los avisos pendientes están en memoria: el proceso nuevo empieza sin ellos.
         GameActivity.data = GameData(GameActivity.data.words)
         controller = Robolectric.buildActivity(GameActivity::class.java).setup(saved)
         compose.waitForIdle()
+    }
+
+    /** Una copia sin nada en común con el proceso que muere, como la que guarda el sistema. */
+    private fun Bundle.written(): Bundle {
+        val parcel = Parcel.obtain()
+        parcel.writeBundle(this)
+        parcel.setDataPosition(0)
+        return checkNotNull(parcel.readBundle(GameActivity::class.java.classLoader))
     }
 
     private fun pass(time: Duration) {
@@ -216,6 +238,7 @@ class GameData(
             StartGame(accounts, languages, words, FsrsScheduler(), SrsConfig(), questions, clock, reporter, Dispatchers.Unconfined),
             FinishGame(words, FsrsScheduler(), reporter),
             observeStatus,
+            GetWord(accounts, words, reporter),
             GameEngine(GameConfig()),
             GameConfig(),
             clock,
