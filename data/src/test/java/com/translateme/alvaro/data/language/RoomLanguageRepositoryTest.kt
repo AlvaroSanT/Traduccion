@@ -4,6 +4,9 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.data.local.UserEntity
 import com.translateme.alvaro.data.local.inMemoryDatabase
+import com.translateme.alvaro.data.vocabulary.RoomVocabularyRepository
+import com.translateme.alvaro.domain.language.StudyLanguage
+import com.translateme.alvaro.domain.vocabulary.newWord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +23,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.Instant
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class RoomLanguageRepositoryTest {
@@ -93,6 +97,34 @@ class RoomLanguageRepositoryTest {
             database.userDao().delete("ana")
             assertNull(repository.observeActiveLanguage("ana").first())
         }
+
+    @Test
+    fun `los idiomas de estudio llevan sus palabras sin borrar y cual es el activo`() =
+        runTest {
+            repository.selectLanguage("ana", "de", Instant.ofEpochMilli(1))
+            repository.selectLanguage("ana", "fr", Instant.ofEpochMilli(2))
+            val words = RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "revision" }
+            listOf("1", "2", "3").forEach { words.addWord("ana", word(it)) }
+            words.markForDeletion("ana", "3", Instant.ofEpochMilli(3))
+
+            assertEquals(
+                setOf(StudyLanguage("de", 2, isActive = false), StudyLanguage("fr", 0, isActive = true)),
+                repository.observeStudyLanguages("ana").first().toSet(),
+            )
+        }
+
+    @Test
+    fun `M1 los idiomas de estudio y las palabras de un usuario no se mezclan con los de otro`() =
+        runTest {
+            repository.selectLanguage("luis", "de", Instant.ofEpochMilli(1))
+            repository.selectLanguage("ana", "de", Instant.ofEpochMilli(2))
+            RoomVocabularyRepository(database, database.wordDao(), database.reviewLogDao()) { "revision" }.addWord("ana", word("1"))
+
+            assertEquals(listOf(StudyLanguage("de", 1, isActive = true)), repository.observeStudyLanguages("ana").first())
+            assertEquals(listOf(StudyLanguage("de", 0, isActive = false)), repository.observeStudyLanguages("luis").first())
+        }
+
+    private fun word(id: String) = newWord(id, "de", "término $id", "traducción", null, Locale.forLanguageTag("es"), Instant.EPOCH)
 
     private suspend fun saved(userId: String) = database.studyLanguageDao().observeAll(userId).first()
 

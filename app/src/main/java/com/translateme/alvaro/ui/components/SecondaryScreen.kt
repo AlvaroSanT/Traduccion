@@ -96,15 +96,13 @@ fun SecondaryScreen(
 /** La barra de Material tiene un alto fijo y cortaría el título con la fuente grande. Esta crece con él. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SecondaryTopBar(
+fun SecondaryTopBar(
     title: String,
     onBackClick: () -> Unit,
 ) = Surface {
     val titleStyle = MaterialTheme.typography.headlineSmall
     Box(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets).fillMaxWidth().heightIn(min = TopBarMinHeight)) {
-        IconButton(onClick = onBackClick, modifier = Modifier.align(Alignment.CenterStart).padding(start = BackButtonMargin)) {
-            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
-        }
+        BackButton(onBackClick, Modifier.align(Alignment.CenterStart).padding(start = BackButtonMargin))
         Text(
             text = title,
             modifier =
@@ -118,6 +116,12 @@ private fun SecondaryTopBar(
         )
     }
 }
+
+@Composable
+fun BackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) = IconButton(onClick, modifier) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back)) }
 
 /**
  * Centra las letras, y no su caja: de la primera línea a la última, desde lo alto de las mayúsculas hasta la línea base.

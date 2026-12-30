@@ -47,6 +47,16 @@ class SelectStudyLanguageTest {
         }
 
     @Test
+    fun `elegir el que ya es el activo no cambia nada`() =
+        runTest {
+            languages.active.value = mapOf("guest" to "de")
+
+            assertEquals(SelectLanguageResult.Selected, selectStudyLanguage("de"))
+
+            assertEquals(emptyList<Selection>(), languages.selections)
+        }
+
+    @Test
     fun `si falla es Unexpected y se informa`() =
         runTest {
             val error = IllegalStateException()

@@ -21,15 +21,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuite
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.translateme.alvaro.R
 import com.translateme.alvaro.ui.navigation.HomeKey
 import com.translateme.alvaro.ui.navigation.PracticeKey
@@ -43,7 +54,24 @@ import com.translateme.alvaro.ui.theme.NavigationLabelAutoSize
 /** El hueco que deja Material entre los destinos del rail. */
 private val RailItemSpacing = 4.dp
 
-/** Raíz de la app: calcula [AppLayout] y pone la barra inferior o el rail. */
+/** Lo que [AppScaffold] y [MainNavigationArea] se cuentan. */
+@Stable
+private class MainNavigationState {
+    /** El de la última vez que se ha visto. */
+    var size by mutableStateOf(IntSize.Zero)
+
+    /** Cuántas [MainNavigationArea] hay en pantalla, también las que se están yendo. */
+    var areas by mutableIntStateOf(0)
+}
+
+private val LocalMainNavigation = staticCompositionLocalOf<MainNavigationState> { error("Falta AppScaffold") }
+
+/**
+ * Raíz de la app: calcula [AppLayout] y pone la barra inferior o el rail.
+ *
+ * [content] ocupa toda la ventana, por encima de la navegación: las pantallas que la enseñan van dentro de
+ * [MainNavigationArea]. Sin [isNavigationVisible], se queda debajo hasta que se va la última, y no se puede usar.
+ */
 @Composable
 fun AppScaffold(
     selected: TopLevelKey,
@@ -52,40 +80,68 @@ fun AppScaffold(
     content: @Composable () -> Unit,
 ) {
     val layout = appLayoutOf(currentWindowAdaptiveInfoV2().windowSizeClass)
-    // Por defecto, Material pondría una barra inferior con poco alto (screens §2).
-    val type =
-        when {
-            !isNavigationVisible -> NavigationSuiteType.None
-            layout == AppLayout.COMPACT -> NavigationSuiteType.NavigationBar
-            else -> NavigationSuiteType.NavigationRail
-        }
-    CompositionLocalProvider(LocalAppLayout provides layout) {
+    val state = remember { MainNavigationState() }
+    val select: (TopLevelKey) -> Unit = { if (isNavigationVisible) onSelect(it) }
+    CompositionLocalProvider(LocalAppLayout provides layout, LocalMainNavigation provides state) {
         Surface {
-            // `NavigationSuiteScaffold` apila los destinos del rail arriba y no deja cambiarlo.
-            NavigationSuiteScaffoldLayout(
-                navigationSuite = {
-                    if (type == NavigationSuiteType.NavigationRail) {
-                        AppNavigationRail(selected, onSelect, railArrangement(layout))
-                    } else {
-                        AppNavigationBar(type, selected, onSelect)
-                    }
-                },
-                layoutType = type,
-            ) {
-                Box(Modifier.consumeWindowInsets(navigationInsets(type))) { content() }
+            Layout(
+                contents =
+                    listOf(
+                        { if (isNavigationVisible || state.areas > 0) MainNavigation(layout, selected, select) },
+                        content,
+                    ),
+            ) { (navigationMeasurables, contentMeasurables), constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val navigation = navigationMeasurables.map { it.measure(loose) }
+                // Se mide antes que el contenido, que así ya conoce su hueco en el mismo fotograma.
+                navigation.firstOrNull()?.let { state.size = IntSize(it.width, it.height) }
+                val screens = contentMeasurables.map { it.measure(constraints) }
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    navigation.forEach { it.placeRelative(0, constraints.maxHeight - it.height) }
+                    screens.forEach { it.placeRelative(0, 0) }
+                }
             }
         }
     }
 }
 
-/** Con [NavigationSuiteType.None] no pinta nada. */
+/** Una pantalla con la navegación principal a la vista: le deja su hueco y la mantiene mientras la pantalla no se va. */
+@Composable
+fun MainNavigationArea(content: @Composable () -> Unit) {
+    val state = LocalMainNavigation.current
+    val isBar = LocalAppLayout.current == AppLayout.COMPACT
+    DisposableEffect(state) {
+        state.areas++
+        onDispose { state.areas-- }
+    }
+    val gap =
+        Modifier.layout { measurable, constraints ->
+            val width = if (isBar) 0 else state.size.width
+            val height = if (isBar) state.size.height else 0
+            val placeable = measurable.measure(constraints.offset(-width, -height))
+            layout(placeable.width + width, placeable.height + height) { placeable.placeRelative(width, 0) }
+        }
+    Box(gap.consumeWindowInsets(navigationInsets(isBar)), propagateMinConstraints = true) { content() }
+}
+
+/** Por defecto, Material pondría una barra inferior con poco alto (screens §2). */
+@Composable
+private fun MainNavigation(
+    layout: AppLayout,
+    selected: TopLevelKey,
+    onSelect: (TopLevelKey) -> Unit,
+) = if (layout == AppLayout.COMPACT) {
+    AppNavigationBar(selected, onSelect)
+} else {
+    AppNavigationRail(selected, onSelect, railArrangement(layout))
+}
+
 @Composable
 private fun AppNavigationBar(
-    type: NavigationSuiteType,
     selected: TopLevelKey,
     onSelect: (TopLevelKey) -> Unit,
 ) = NavigationSuite(
-    layoutType = type,
+    layoutType = NavigationSuiteType.NavigationBar,
     colors = NavigationSuiteDefaults.colors(navigationBarContainerColor = MaterialTheme.colorScheme.surfaceContainer),
 ) {
     topLevelKeys.forEach { destination ->
@@ -122,11 +178,11 @@ private fun railArrangement(layout: AppLayout): Arrangement.Vertical =
 
 /** Los que ya ocupa la navegación: el contenido no los vuelve a dejar. */
 @Composable
-private fun navigationInsets(type: NavigationSuiteType): WindowInsets =
-    when (type) {
-        NavigationSuiteType.NavigationBar -> NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
-        NavigationSuiteType.NavigationRail -> NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
-        else -> WindowInsets()
+private fun navigationInsets(isBar: Boolean): WindowInsets =
+    if (isBar) {
+        NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
+    } else {
+        NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
     }
 
 @Composable

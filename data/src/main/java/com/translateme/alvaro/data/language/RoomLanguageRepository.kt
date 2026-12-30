@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.translateme.alvaro.data.local.StudyLanguageDao
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.domain.language.LanguageRepository
+import com.translateme.alvaro.domain.language.StudyLanguage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -38,6 +40,11 @@ internal class RoomLanguageRepository
             userId: String,
             languageCode: String,
         ): Flow<String?> = studyLanguageDao.observe(userId, languageCode).map { row -> row?.languageCode?.takeIf { row.isDownloaded } }
+
+        override fun observeStudyLanguages(userId: String): Flow<List<StudyLanguage>> =
+            combine(studyLanguageDao.observeWordCounts(userId), observeActiveLanguage(userId)) { languages, active ->
+                languages.map { StudyLanguage(it.languageCode, it.wordCount, isActive = it.languageCode == active) }
+            }
 
         override suspend fun selectLanguage(
             userId: String,
