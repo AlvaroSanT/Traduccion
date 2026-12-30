@@ -25,6 +25,8 @@ import com.translateme.alvaro.feature.game.AbortReason
 import com.translateme.alvaro.feature.game.GameRoute
 import com.translateme.alvaro.feature.game.GameViewModel
 import com.translateme.alvaro.feature.home.HomeRoute
+import com.translateme.alvaro.feature.language.LanguagePickerRoute
+import com.translateme.alvaro.feature.language.LanguagePickerViewModel
 import com.translateme.alvaro.feature.practice.PracticeRoute
 import com.translateme.alvaro.feature.practice.PracticeViewModel
 import com.translateme.alvaro.feature.profile.ProfileRoute
@@ -152,6 +154,7 @@ internal fun mainEntry(
     gameViewModel: @Composable (GameMode) -> GameViewModel = { mode ->
         hiltViewModel<GameViewModel, GameViewModel.Factory> { it.create(mode) }
     },
+    languagePickerViewModel: @Composable (isFirstTime: Boolean) -> LanguagePickerViewModel = { hiltLanguagePickerViewModel(it) },
 ): NavEntry<NavKey> =
     when (key) {
         HomeKey -> {
@@ -160,17 +163,23 @@ internal fun mainEntry(
 
         VocabularyKey -> {
             NavEntry(key, metadata = TwoPaneSceneStrategy.list()) {
-                // Cambiar de idioma llega con su pantalla: US-31.
                 VocabularyRoute(
                     viewModel = vocabularyViewModel(),
                     onEmptyChange = onVocabularyEmptyChange,
-                    onLanguageClick = {},
+                    onLanguageClick = backStacks::openLanguagePicker,
                     onAddClick = backStacks::openWordForm,
                     onWordClick = backStacks::openWord,
                     onDeleteWord = backStacks::closeWord,
                     selectedWordId = (backStacks.visibleKey as? WordFormKey)?.wordId,
                     snackbarHostState = snackbarHostState,
                 )
+            }
+        }
+
+        is LanguagePickerKey -> {
+            NavEntry(key) {
+                val close = backStacks::closeLanguagePicker
+                LanguagePickerRoute(languagePickerViewModel(key.isFirstTime), onBackClick = close, onFinished = close, snackbarHostState)
             }
         }
 

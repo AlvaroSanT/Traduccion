@@ -12,12 +12,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -187,8 +188,8 @@ class LanguagePickerScreenTest {
 
         compose
             .onNodeWithContentDescription("Atrás")
-            .assertHeightIsAtLeast(48.dp)
-            .assertWidthIsAtLeast(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+            .assertTouchWidthIsEqualTo(48.dp)
             .performClick()
 
         assertEquals(1, backClicks)
@@ -247,5 +248,8 @@ class LanguagePickerScreenTest {
     private fun show() = compose.setContent { Screen() }
 
     @Composable
-    private fun Screen() = AppTheme { ProvideAppLayout { LanguagePickerScreen(state, searchField, events::add, onBackClick = { backClicks++ }) } }
+    private fun Screen() =
+        AppTheme {
+            ProvideAppLayout { LanguagePickerScreen(state, searchField, events::add, onBackClick = { backClicks++ }) }
+        }
 }

@@ -19,7 +19,9 @@
     <string name="interface_language">en</string>
 
     <string name="language_picker_title">What language are you learning?</string>
+    <string name="language_picker_change_title">Language</string>
     <string name="language_picker_search">Search languages</string>
+    <string name="language_picker_mine">Your languages</string>
     <string name="language_picker_all">All languages</string>
     <string name="language_picker_no_results">No language matches “%1$s”</string>
 

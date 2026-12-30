@@ -33,15 +33,14 @@ class ObserveStudyLanguagesTest {
     @Test
     fun `si falla se informa y se relanza`() =
         runTest {
-            val error = IllegalStateException()
             val failing =
                 object : LanguageRepository by FakeLanguageRepository() {
-                    override fun observeStudyLanguages(userId: String): Flow<List<StudyLanguage>> = flow { throw error }
+                    override fun observeStudyLanguages(userId: String): Flow<List<StudyLanguage>> = flow { throw IllegalStateException() }
                 }
 
-            val result = runCatching { ObserveStudyLanguages(accounts, failing, reporter)().toList() }
+            val failure = runCatching { ObserveStudyLanguages(accounts, failing, reporter)().toList() }.exceptionOrNull()
 
-            assertTrue(result.isFailure)
-            assertEquals(listOf<Throwable>(error), reporter.reported)
+            assertTrue(failure is IllegalStateException)
+            assertTrue(reporter.reported.single() is IllegalStateException)
         }
 }
