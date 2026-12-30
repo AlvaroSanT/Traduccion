@@ -47,6 +47,7 @@ class SettingsScreenTest {
     private val events = mutableListOf<SettingsEvent>()
     private var backClicks = 0
     private var licensesClicks = 0
+    private val snackbarHostState = SnackbarHostState()
 
     @Test
     fun `muestra las secciones Vocabulario, Cuenta y Acerca de`() {
@@ -109,6 +110,66 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `la confirmacion dice cuantas palabras se borran, en todos los dispositivos, y que no se deshace`() {
+        show(GOOGLE_SESSION.copy(dialog = SettingsDialog.DELETE_VOCABULARY))
+
+        compose.onNodeWithText("¿Borrar todo el vocabulario de Alemán?").assertIsDisplayed()
+        compose
+            .onNodeWithText("Se borrarán 124 palabras y su historial de repaso en todos tus dispositivos. No se puede deshacer.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `con una sola palabra la confirmacion va en singular`() {
+        show(GOOGLE_SESSION.copy(wordCount = 1, dialog = SettingsDialog.DELETE_VOCABULARY))
+
+        compose
+            .onNodeWithText("Se borrará 1 palabra y su historial de repaso en todos tus dispositivos. No se puede deshacer.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `a un invitado la confirmacion no le menciona otros dispositivos`() {
+        show(GOOGLE_SESSION.copy(isGuest = true, dialog = SettingsDialog.DELETE_VOCABULARY))
+
+        compose.onNodeWithText("Se borrarán 124 palabras y su historial de repaso. No se puede deshacer.").assertIsDisplayed()
+        compose.onAllNodes(hasText("dispositivo", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `la confirmacion se acepta con Borrar y se cierra con Cancelar`() {
+        show(GOOGLE_SESSION.copy(dialog = SettingsDialog.DELETE_VOCABULARY))
+
+        compose.onNodeWithText("Borrar").performClick()
+        compose.onNodeWithText("Cancelar").performClick()
+
+        assertEquals(listOf(SettingsEvent.DeleteVocabularyConfirmed, SettingsEvent.DialogDismissed), events)
+    }
+
+    @Test
+    fun `avisa de que el vocabulario se ha borrado, y despues lo da por visto`() =
+        assertMessage(SettingsMessage.VOCABULARY_DELETED, "Vocabulario borrado")
+
+    @Test
+    fun `avisa si algo falla`() = assertMessage(SettingsMessage.UNEXPECTED_ERROR, "Algo ha fallado. Inténtalo de nuevo.")
+
+    private fun assertMessage(
+        message: SettingsMessage,
+        text: String,
+    ) {
+        show(GOOGLE_SESSION.copy(message = message))
+
+        compose.onNodeWithText(text).assertIsDisplayed()
+        assertEquals(emptyList<SettingsEvent>(), events)
+
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+
+        compose.onNodeWithText(text).assertDoesNotExist()
+        assertEquals(listOf(SettingsEvent.MessageConsumed), events)
+    }
+
+    @Test
     fun `las filas miden 56 dp como minimo y la flecha 48`() {
         show(GOOGLE_SESSION.copy(isGuest = true))
 
@@ -144,7 +205,7 @@ class SettingsScreenTest {
                         onEvent = events::add,
                         onBackClick = { backClicks++ },
                         onLicensesClick = { licensesClicks++ },
-                        snackbarHostState = SnackbarHostState(),
+                        snackbarHostState = snackbarHostState,
                     )
                 }
             }

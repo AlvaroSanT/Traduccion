@@ -365,6 +365,43 @@ abstract class VocabularyRepositoryContract {
             assertEquals(luisWord, repository.getWord("luis", "2"))
         }
 
+    @Test
+    fun `borrar un vocabulario quita sus palabras y repasos, también las pendientes, y no toca los demás idiomas`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("ana", "fr")
+            listOf("1", "2").forEach { repository.addWord("ana", word(id = it)) }
+            repository.addWord("ana", word(id = "3", languageCode = "fr"))
+            repository.addWord("ana", word(id = "4", languageCode = "fr"))
+            repository.addReviews("ana", listOf(review("r1", "1"), review("r2", "2"), review("r3", "3"))) { _, _ -> SRS_AFTER }
+            repository.markForDeletion("ana", "2", DELETED_AT)
+            repository.markForDeletion("ana", "4", DELETED_AT)
+
+            repository.deleteVocabulary("ana", "de", DELETED_AT)
+            assertEquals(1, repository.observePendingDeletionCount("ana").first())
+            repository.undoDeletions("ana")
+
+            assertEquals(emptyList<Word>(), repository.observeWords("ana", "de").first())
+            listOf("1", "2").forEach { assertEquals(emptyList<ReviewLog>(), savedReviews("ana", it)) }
+            val french = listOf(word(id = "3", languageCode = "fr").copy(srs = SRS_AFTER), word(id = "4", languageCode = "fr"))
+            assertEquals(french, repository.observeWords("ana", "fr").first().sortedBy { it.id })
+            assertEquals(listOf(review("r3", "3")), savedReviews("ana", "3"))
+        }
+
+    @Test
+    fun `M1 borrar un vocabulario no toca el de otro usuario`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("luis", "de")
+            repository.addWord("ana", word(id = "1"))
+            repository.addWord("luis", word(id = "2"))
+
+            repository.deleteVocabulary("ana", "de", DELETED_AT)
+
+            assertNull(repository.getWord("ana", "1"))
+            assertEquals(word(id = "2"), repository.getWord("luis", "2"))
+        }
+
     /** Guarda un repaso de una palabra de Ana que ya existe, sin cambiar su estado SRS. */
     private suspend fun givenReview(
         wordId: String,
