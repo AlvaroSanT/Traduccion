@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,8 +54,14 @@ private const val WRONG = 3
 @Config(qualifiers = "es-rES-w411dp-h891dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GameScreenTest {
+    /** La escala de las animaciones en los ajustes del sistema. */
+    private val motionScale =
+        object : MotionDurationScale {
+            override var scaleFactor by mutableStateOf(1f)
+        }
+
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createComposeRule(effectContext = motionScale)
 
     private val options = persistentListOf("puente", "rodeo", "esquina", "viaje")
     private val events = mutableListOf<GameEvent>()
@@ -91,6 +98,14 @@ class GameScreenTest {
 
         compose.onNodeWithText("18 s").assertIsDisplayed()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(1f, 0f..1f))).assertIsDisplayed()
+    }
+
+    @Test
+    fun `con las animaciones desactivadas la barra avanza de segundo en segundo`() {
+        motionScale.scaleFactor = 0f
+        show(playing(status = GameStatusUi.Time(GameClock.Paused(7_400), barMaxMillis = 15_000)))
+
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(8_000f / 15_000, 0f..1f))).assertIsDisplayed()
     }
 
     @Test

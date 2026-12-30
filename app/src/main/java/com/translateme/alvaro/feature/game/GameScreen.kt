@@ -37,9 +37,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -254,18 +256,28 @@ private fun Header(
         is GameStatusUi.Time -> {
             val remaining = remainingMillis(status.clock)
             GameTopBar(state.score, onSurrenderClick) { Seconds(remaining) }
+            val hasAnimations = hasAnimations()
             TimeBar(
-                progress = { (remaining.value.toFloat() / status.barMaxMillis).coerceIn(0f, 1f) },
+                progress = {
+                    val shown = if (hasAnimations) remaining.value.toFloat() else secondsOf(remaining.value) * MILLIS_PER_SECOND
+                    (shown / status.barMaxMillis).coerceIn(0f, 1f)
+                },
                 modifier = Modifier.padding(bottom = LocalAppSpacing.current.s),
             )
         }
     }
 }
 
+/** `false` si están desactivadas en el sistema: entonces la barra avanza de segundo en segundo. */
+@Composable
+private fun hasAnimations(): Boolean = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+
 /** Redondea hacia arriba: solo es 0 cuando ya no queda tiempo. */
+private fun secondsOf(millis: Long): Int = ceil(millis / MILLIS_PER_SECOND).toInt()
+
 @Composable
 private fun Seconds(remainingMillis: State<Long>) {
-    val seconds by remember(remainingMillis) { derivedStateOf { ceil(remainingMillis.value / MILLIS_PER_SECOND).toInt() } }
+    val seconds by remember(remainingMillis) { derivedStateOf { secondsOf(remainingMillis.value) } }
     Text(stringResource(R.string.game_seconds, seconds), style = MaterialTheme.typography.headlineSmall.tabularNumbers)
 }
 
