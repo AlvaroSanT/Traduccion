@@ -172,15 +172,26 @@ class GameScreenTest {
     @Test
     fun `una partida nueva empieza con 15 s y la barra se vacia con el tiempo`() {
         compose.mainClock.autoAdvance = false
-        show(playing(status = GameStatusUi.Time(GameClock.Running(SystemClock.elapsedRealtime() + 15_000), barMaxMillis = 15_000)))
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+
+        // Dibujar también adelanta el reloj, más o menos según la máquina: la barra está entre lo de antes y lo de después.
+        fun left() = (deadline - SystemClock.elapsedRealtime()) / 15_000f
+
+        fun assertProgressSince(before: Float) {
+            val shown = progress()
+            assertTrue("$shown no está entre ${left()} y $before", shown in left()..before)
+        }
+
+        val atStart = left()
+        show(playing(status = GameStatusUi.Time(GameClock.Running(deadline), barMaxMillis = 15_000)))
+        assertProgressSince(atStart)
         compose.onNodeWithText("15 s").assertIsDisplayed()
-        assertEquals(1f, progress(), 0.01f)
 
         ShadowSystemClock.advanceBy(Duration.ofSeconds(6))
+        val afterSixSeconds = left()
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
-
+        assertProgressSince(afterSixSeconds)
         compose.onNodeWithText("9 s").assertIsDisplayed()
-        assertEquals(9f / 15, progress(), 0.01f)
     }
 
     @Test
