@@ -103,8 +103,17 @@ class FakeVocabularyRepository : VocabularyRepository {
     override suspend fun confirmDeletions(
         userId: String,
         now: Instant,
-    ) {
-        val (deleted, kept) = words.value.partition { it.userId == userId && it.isPendingDeletion }
+    ) = delete { it.userId == userId && it.isPendingDeletion }
+
+    override suspend fun deleteVocabulary(
+        userId: String,
+        languageCode: String,
+        now: Instant,
+    ) = delete { it.userId == userId && it.word.languageCode == languageCode }
+
+    /** Con sus repasos. */
+    private fun delete(isDeleted: (Owned) -> Boolean) {
+        val (deleted, kept) = words.value.partition(isDeleted)
         words.value = kept
         savedReviews = savedReviews.filter { review -> deleted.none { it.word.id == review.wordId } }
     }

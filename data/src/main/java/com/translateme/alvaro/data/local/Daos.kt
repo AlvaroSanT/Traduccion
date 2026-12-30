@@ -117,6 +117,23 @@ internal interface WordDao {
             "AND EXISTS (SELECT 1 FROM users WHERE id = :userId AND isGuest = 1)",
     )
     suspend fun deletePendingOfGuest(userId: String)
+
+    /** Las palabras sin borrar de un idioma, también las pendientes de borrar. */
+    @Query("SELECT * FROM words WHERE userId = :userId AND languageCode = :languageCode AND deletedAt IS NULL")
+    suspend fun getAllWithPendingDeletions(
+        userId: String,
+        languageCode: String,
+    ): List<WordEntity>
+
+    /** Si el usuario es un invitado, elimina sus palabras de un idioma, y en cascada sus repasos. Si no, nada. */
+    @Query(
+        "DELETE FROM words WHERE userId = :userId AND languageCode = :languageCode " +
+            "AND EXISTS (SELECT 1 FROM users WHERE id = :userId AND isGuest = 1)",
+    )
+    suspend fun deleteLanguageOfGuest(
+        userId: String,
+        languageCode: String,
+    )
 }
 
 internal data class WordWithLastRating(
@@ -152,6 +169,16 @@ internal interface ReviewLogDao {
             "(SELECT id FROM words WHERE userId = :userId AND deletedAt IS NULL AND pendingDeletionAt IS NOT NULL)",
     )
     suspend fun deleteOfPendingDeletions(userId: String)
+
+    /** Elimina los repasos de todas las palabras de un idioma. */
+    @Query(
+        "DELETE FROM review_logs WHERE wordId IN " +
+            "(SELECT id FROM words WHERE userId = :userId AND languageCode = :languageCode)",
+    )
+    suspend fun deleteOfLanguage(
+        userId: String,
+        languageCode: String,
+    )
 }
 
 @Dao

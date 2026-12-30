@@ -74,4 +74,14 @@ interface VocabularyRepository {
         userId: String,
         now: Instant,
     )
+
+    /**
+     * Borra del todo, con sus repasos, las palabras de un idioma, también las que tienen el borrado
+     * pendiente. Todas o ninguna. El idioma de estudio sigue existiendo.
+     */
+    suspend fun deleteVocabulary(
+        userId: String,
+        languageCode: String,
+        now: Instant,
+    )
 }
