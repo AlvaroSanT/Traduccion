@@ -82,12 +82,6 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.mlkit.translate)
 
-    // Solo para la prueba de concepto de la vinculación (src/debug).
-    debugImplementation(libs.androidx.credentials)
-    debugImplementation(libs.androidx.credentials.play.services.auth)
-    debugImplementation(libs.firebase.firestore)
-    debugImplementation(libs.googleid)
-
     testImplementation(testFixtures(project(":domain")))
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.mockwebserver3)
