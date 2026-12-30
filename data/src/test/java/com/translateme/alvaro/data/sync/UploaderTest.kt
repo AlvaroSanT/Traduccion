@@ -307,7 +307,10 @@ class UploaderTest {
         assertEquals(0, remote.wordRequests.size)
     }
 
-    private fun uploader(config: SyncConfig) = Uploader(database, auth, remote, { "dispositivo-${++lastDeviceId}" }, reporter, config)
+    private fun uploader(config: SyncConfig) =
+        Uploader(database, auth, remote, {
+            "dispositivo-${++lastDeviceId}"
+        }, reporter, config, SyncLock())
 
     private suspend fun givenAccount(isGuest: Boolean = false) {
         database.userDao().insert(UserEntity("ana", isGuest))

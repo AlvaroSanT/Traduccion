@@ -3,6 +3,8 @@ package com.translateme.alvaro.data.sync
 import com.translateme.alvaro.data.local.ReviewLogEntity
 import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.data.local.WordEntity
+import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
+import kotlinx.coroutines.flow.Flow
 
 /** Una palabra con cambios y sus repasos sin subir. */
 internal data class WordUpload(
@@ -13,11 +15,63 @@ internal data class WordUpload(
     val revision: String = checkNotNull(word.pendingRevision) { "La palabra no tiene cambios" }
 }
 
+/** Un idioma tal como está en Firestore. Fechas en milisegundos. */
+internal data class RemoteLanguage(
+    val languageCode: String,
+    val addedAt: Long,
+    val updatedAt: Long,
+)
+
+/** Una palabra tal como está en Firestore, con todos sus repasos. Si está borrada, no tiene ni textos ni repasos. */
+internal data class RemoteWord(
+    val id: String,
+    val languageCode: String,
+    val term: String,
+    val translation: String,
+    val partOfSpeech: PartOfSpeech?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+    val revision: String,
+    val reviews: List<ReviewLogEntity>,
+)
+
+/** Un documento nuevo o cambiado. */
+internal data class RemoteChange<T>(
+    val document: T,
+    /** Cuándo lo guardó el servidor, en microsegundos. */
+    val syncedAt: Long,
+)
+
+internal data class RemoteChanges<T>(
+    val changes: List<RemoteChange<T>>,
+    /** Con esto ya ha llegado todo lo que había. Si no, puede faltar algo anterior a lo recibido. */
+    val isUpToDate: Boolean,
+)
+
 /**
- * Lo que se usa de Firestore, para poder probar la subida sin llamarlo. Cada llamada escribe todo o nada
- * y vuelve cuando el servidor lo confirma. Si no, lanza [UploadRejectedException] o [RemoteUnavailableException].
+ * Lo que se usa de Firestore, para poder probar la sincronización sin llamarlo.
+ *
+ * Cada subida escribe todo o nada y vuelve cuando el servidor lo confirma. Si no, lanza
+ * [UploadRejectedException] o [RemoteUnavailableException].
+ *
+ * Los `observe` emiten lo que otros dispositivos han guardado después de `after`, en microsegundos,
+ * y lo que vayan guardando. Nunca lo que ha guardado `deviceId`. Si se cortan de forma pasajera, fallan con
+ * [RemoteUnavailableException].
  */
 internal interface RemoteStore {
+    fun observeLanguages(
+        userId: String,
+        deviceId: String,
+        after: Long?,
+    ): Flow<RemoteChanges<RemoteLanguage>>
+
+    fun observeWords(
+        userId: String,
+        deviceId: String,
+        after: Long?,
+    ): Flow<RemoteChanges<RemoteWord>>
+
     suspend fun uploadLanguages(
         userId: String,
         deviceId: String,

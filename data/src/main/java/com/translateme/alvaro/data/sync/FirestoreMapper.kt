@@ -60,3 +60,19 @@ internal fun ReviewLogEntity.toFirestore(): Map<String, Any> =
     )
 
 private fun timestamp(millis: Long) = Timestamp(Instant.ofEpochMilli(millis))
+
+/** Los campos de `languages/{languageCode}`. Falla si no tienen la forma esperada. */
+internal fun remoteLanguage(
+    languageCode: String,
+    fields: Map<String, Any?>,
+): RemoteLanguage = TODO()
+
+/** Los campos de `words/{id}`. Falla si no tienen la forma esperada. */
+internal fun remoteWord(
+    id: String,
+    fields: Map<String, Any?>,
+): RemoteWord = TODO()
+
+internal fun Timestamp.toMicros(): Long = TODO()
+
+internal fun timestampOfMicros(micros: Long): Timestamp = TODO()

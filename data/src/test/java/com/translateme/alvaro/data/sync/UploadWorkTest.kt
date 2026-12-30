@@ -42,7 +42,7 @@ class UploadWorkTest {
     private var lastId = 0
 
     init {
-        val uploader = Uploader(database, auth, remote, { "dispositivo" }, FakeErrorReporter(), SyncConfig())
+        val uploader = Uploader(database, auth, remote, { "dispositivo" }, FakeErrorReporter(), SyncConfig(), SyncLock())
         val factory =
             object : WorkerFactory() {
                 override fun createWorker(

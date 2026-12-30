@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException.Code
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.TransactionOptions
 import com.translateme.alvaro.data.local.StudyLanguageEntity
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
@@ -14,6 +15,18 @@ internal class FirestoreRemoteStore
     constructor(
         private val firestore: FirebaseFirestore,
     ) : RemoteStore {
+        override fun observeLanguages(
+            userId: String,
+            deviceId: String,
+            after: Long?,
+        ): Flow<RemoteChanges<RemoteLanguage>> = TODO()
+
+        override fun observeWords(
+            userId: String,
+            deviceId: String,
+            after: Long?,
+        ): Flow<RemoteChanges<RemoteWord>> = TODO()
+
         override suspend fun uploadLanguages(
             userId: String,
             deviceId: String,

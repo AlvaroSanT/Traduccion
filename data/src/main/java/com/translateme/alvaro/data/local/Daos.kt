@@ -9,7 +9,8 @@ import androidx.room3.Update
 import com.translateme.alvaro.domain.srs.Rating
 import kotlinx.coroutines.flow.Flow
 
-// Toda consulta filtra por usuario. Las de palabras, además, ocultan las borradas, salvo las que tratan los borrados pendientes.
+// Toda consulta filtra por usuario, o por palabras que ya se han filtrado. Las de palabras, además, ocultan las borradas,
+// salvo las que tratan los borrados pendientes y las de sincronizar.
 
 @Dao
 internal interface UserDao {
@@ -53,6 +54,15 @@ internal interface StudyLanguageDao {
         userId: String,
         languageCode: String,
     ): Flow<StudyLanguageEntity?>
+
+    @Update
+    suspend fun update(language: StudyLanguageEntity)
+
+    @Query("SELECT * FROM study_languages WHERE userId = :userId AND languageCode = :languageCode")
+    suspend fun get(
+        userId: String,
+        languageCode: String,
+    ): StudyLanguageEntity?
 
     @Query("SELECT * FROM study_languages WHERE userId = :userId")
     fun observeAll(userId: String): Flow<List<StudyLanguageEntity>>
@@ -108,6 +118,13 @@ internal interface WordDao {
             "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
     )
     suspend fun get(
+        userId: String,
+        id: String,
+    ): WordEntity?
+
+    /** Como está guardada, también borrada o pendiente de borrar. Solo para sincronizar. */
+    @Query("SELECT * FROM words WHERE userId = :userId AND id = :id")
+    suspend fun getStored(
         userId: String,
         id: String,
     ): WordEntity?
@@ -222,6 +239,13 @@ internal interface ReviewLogDao {
         wordId: String,
     ): List<ReviewLogEntity>
 
+    /** Los repasos de una palabra, esté como esté, en el orden en que se aplican al SRS. Solo para sincronizar. */
+    @Query("SELECT * FROM review_logs WHERE wordId = :wordId ORDER BY reviewedAt, id")
+    suspend fun getStored(wordId: String): List<ReviewLogEntity>
+
+    @Query("DELETE FROM review_logs WHERE wordId = :wordId")
+    suspend fun deleteOfWord(wordId: String)
+
     /** Los repasos sin subir de estas palabras, en el orden en que se aplican al SRS. */
     @Query("SELECT * FROM review_logs WHERE isSynced = 0 AND wordId IN (:wordIds) ORDER BY reviewedAt, id")
     suspend fun getUnsynced(wordIds: List<String>): List<ReviewLogEntity>
@@ -255,6 +279,18 @@ internal interface SyncStateDao {
     /** Si ya existe, no la toca. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfMissing(syncState: SyncStateEntity)
+
+    @Query("UPDATE sync_state SET wordsCursor = :cursor WHERE userId = :userId")
+    suspend fun setWordsCursor(
+        userId: String,
+        cursor: Long,
+    )
+
+    @Query("UPDATE sync_state SET languagesCursor = :cursor WHERE userId = :userId")
+    suspend fun setLanguagesCursor(
+        userId: String,
+        cursor: Long,
+    )
 
     @Query("SELECT * FROM sync_state WHERE userId = :userId")
     suspend fun get(userId: String): SyncStateEntity?

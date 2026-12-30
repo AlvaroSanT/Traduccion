@@ -11,6 +11,7 @@ import com.translateme.alvaro.domain.srs.Rating
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import com.translateme.alvaro.domain.vocabulary.newWord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -106,6 +107,60 @@ class FirestoreMapperTest {
             )
 
         assertEquals(content + deleted + revision(base = "r1"), upload.toFirestore("movil"))
+    }
+
+    @Test
+    fun `leer un idioma`() {
+        val fields =
+            mapOf(
+                "addedAt" to Timestamp(1, 0),
+                "updatedAt" to Timestamp(2, 0),
+                "syncedAt" to Timestamp(3, 0),
+                "deviceId" to "tablet",
+            )
+
+        assertEquals(RemoteLanguage("de", addedAt = 1_000, updatedAt = 2_000), remoteLanguage("de", fields))
+    }
+
+    @Test
+    fun `leer una palabra con sus repasos, que ya estan subidos`() {
+        val fields = content + revision(base = "r1") + ("reviews" to listOf(review.toFirestore()))
+
+        assertEquals(
+            RemoteWord(
+                id = "1",
+                languageCode = "de",
+                term = "Umweg",
+                translation = "rodeo",
+                partOfSpeech = PartOfSpeech.NOUN,
+                createdAt = 1_500,
+                updatedAt = 1_500,
+                deletedAt = null,
+                revision = "r2",
+                reviews = listOf(review.copy(isSynced = true)),
+            ),
+            remoteWord("1", fields),
+        )
+    }
+
+    @Test
+    fun `leer un borrado`() {
+        val upload = WordUpload(savedWord.toTombstone(deletedAt = 3_000, pendingRevision = "r2"), emptyList())
+
+        val word = remoteWord("1", upload.toFirestore("movil"))
+
+        assertEquals(3_000L, word.deletedAt)
+        assertEquals("", word.term)
+        assertNull(word.partOfSpeech)
+        assertEquals(emptyList<ReviewLogEntity>(), word.reviews)
+    }
+
+    @Test
+    fun `los microsegundos del cursor no se pierden`() {
+        val syncedAt = Timestamp(1_800_000_000, 123_456_000)
+
+        assertEquals(1_800_000_000_123_456, syncedAt.toMicros())
+        assertEquals(syncedAt, timestampOfMicros(1_800_000_000_123_456))
     }
 
     /** Dos `arrayUnion` iguales no son iguales para `equals`: se compara de qué tipo es. */

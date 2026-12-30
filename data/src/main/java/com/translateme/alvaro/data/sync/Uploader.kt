@@ -12,7 +12,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,16 +35,15 @@ internal class Uploader
         private val idGenerator: IdGenerator,
         private val errorReporter: ErrorReporter,
         private val config: SyncConfig,
+        private val syncLock: SyncLock,
     ) {
         /**
          * Un cambio sustituye el trabajo en curso por otro. El nuevo espera a que el anterior apunte lo que
          * ha subido: si no, enviaría una `baseRevision` antigua y las reglas lo rechazarían.
          */
-        private val mutex = Mutex()
-
         suspend fun upload(userId: String): UploadResult =
             errorReporter.catchUnexpected(onUnexpected = { UploadResult.RETRY }) {
-                mutex.withLock {
+                syncLock.mutex.withLock {
                     try {
                         if (canUpload(userId)) uploadPending(userId)
                         UploadResult.DONE
