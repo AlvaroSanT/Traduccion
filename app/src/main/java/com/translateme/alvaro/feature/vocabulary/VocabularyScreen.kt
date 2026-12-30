@@ -73,6 +73,7 @@ import com.translateme.alvaro.ui.components.FullScreenLoading
 import com.translateme.alvaro.ui.components.LanguageButton
 import com.translateme.alvaro.ui.components.LanguageUi
 import com.translateme.alvaro.ui.components.LocalAppLayout
+import com.translateme.alvaro.ui.components.MainNavigationArea
 import com.translateme.alvaro.ui.components.ScreenPreviews
 import com.translateme.alvaro.ui.components.SecondaryContentWidth
 import com.translateme.alvaro.ui.components.WordCard
@@ -408,14 +409,16 @@ private fun Preview(
     pendingDeletionCount: Int = 0,
 ) = AppTheme {
     AppScaffold(selected = VocabularyKey, isNavigationVisible = true, onSelect = {}) {
-        VocabularyScreen(
-            state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
-            onEvent = {},
-            onLanguageClick = {},
-            onAddClick = {},
-            onWordClick = {},
-            selectedWordId = null,
-            snackbarHostState = remember { SnackbarHostState() },
-        )
+        MainNavigationArea {
+            VocabularyScreen(
+                state = VocabularyUiState(LanguageUi("de", "Alemán"), content, pendingDeletionCount),
+                onEvent = {},
+                onLanguageClick = {},
+                onAddClick = {},
+                onWordClick = {},
+                selectedWordId = null,
+                snackbarHostState = remember { SnackbarHostState() },
+            )
+        }
     }
 }

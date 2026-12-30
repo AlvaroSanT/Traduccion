@@ -80,7 +80,7 @@ fun MainNavigation(
                             rememberSaveableStateHolderNavEntryDecorator(),
                             rememberViewModelStoreNavEntryDecorator(),
                         ),
-                    entryProvider = { entryProvider(it, snackbarHostState) },
+                    entryProvider = { entryProvider(it, snackbarHostState).markMainNavigation(it) },
                 )
             }
         }
@@ -97,10 +97,18 @@ fun MainNavigation(
                 remember(layout, isVocabularyEmpty) {
                     listOf(TwoPaneSceneStrategy(layout) { isVocabularyEmpty.value }, BottomSheetSceneStrategy(layout))
                 },
+            sceneDecoratorStrategies = remember { listOf(MainNavigationSceneDecorator()) },
             onBack = backStacks::goBack,
         )
     }
 }
+
+private fun NavEntry<NavKey>.markMainNavigation(key: NavKey): NavEntry<NavKey> =
+    if (key.showsMainNavigation) {
+        NavEntry(key, contentKey, metadata + MainNavigationSceneDecorator.mainNavigation()) { Content() }
+    } else {
+        this
+    }
 
 /** Vocabulario queda debajo de los demás destinos: es a donde vuelve atrás. */
 private fun visibleEntries(
