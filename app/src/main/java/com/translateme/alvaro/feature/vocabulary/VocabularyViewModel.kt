@@ -1,8 +1,12 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.saveable
 import com.translateme.alvaro.domain.common.ApplicationScope
 import com.translateme.alvaro.domain.common.WriteResult
 import com.translateme.alvaro.domain.language.ModelStatus
@@ -37,6 +41,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -48,6 +54,8 @@ import javax.inject.Inject
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 private const val SORT = "sort"
 private const val LEVEL_FILTER = "levelFilter"
+private const val SEARCH = "search"
+private const val SEARCH_LANGUAGE = "searchLanguage"
 
 data class VocabularyUiState(
     /** `null` hasta que se conoce, con [VocabularyContent.Loading]. */
@@ -56,6 +64,7 @@ data class VocabularyUiState(
     val sort: WordSort = WordSort.RECENT,
     /** Sin ninguno se ven todas. */
     val levelFilter: ImmutableSet<MasteryLevel> = persistentSetOf(),
+    val isSearchOpen: Boolean = false,
     /** Con alguno se ve el aviso para deshacerlos. */
     val pendingDeletionCount: Int = 0,
     val errorMessage: VocabularyError? = null,
@@ -96,6 +105,11 @@ sealed interface VocabularyEvent {
         val level: MasteryLevel,
     ) : VocabularyEvent
 
+    data object SearchOpened : VocabularyEvent
+
+    data object SearchClosed : VocabularyEvent
+
+    /** Vacía también la búsqueda, pero no la cierra. */
     data object ClearFiltersClicked : VocabularyEvent
 
     /** También es la acción "Borrar" de TalkBack. */
@@ -131,6 +145,10 @@ class VocabularyViewModel
         // Se mantienen tras la muerte del proceso, pero cada arranque empieza sin ellos.
         private val sort = savedState.getStateFlow(SORT, WordSort.RECENT)
         private val levelFilter = savedState.getStateFlow(LEVEL_FILTER, ArrayList<MasteryLevel>())
+        val searchField = savedState.saveable(SEARCH, saver = TextFieldState.Saver, init = ::TextFieldState)
+
+        /** El idioma en el que se busca, para cerrar la búsqueda si cambia. `null` si no está abierta. */
+        private val searchLanguage = savedState.getStateFlow<String?>(SEARCH_LANGUAGE, null)
         private val errorMessage = MutableStateFlow<VocabularyError?>(null)
 
         // Si falla, ya está informado: sin aviso no se puede deshacer, pero la lista se sigue viendo.
@@ -144,11 +162,19 @@ class VocabularyViewModel
                 .conflate()
 
         val uiState: StateFlow<VocabularyUiState> =
-            combine(sort, levelFilter) { sort, levels -> sort to levels.toImmutableSet() }
-                .flatMapLatest { (sort, levels) ->
-                    observeVocabulary(sort, levels)
-                        // Todo junto: el orden y los chips nunca van por delante de la lista.
-                        .map { it.toUiState(sort, levels) }
+            combine(sort, levelFilter, searchLanguage, snapshotFlow { searchField.text.toString() }) { sort, levels, language, text ->
+                Criteria(sort, levels.toImmutableSet(), language, query = if (language == null) "" else text)
+            }.distinctUntilChanged()
+                .flatMapLatest { criteria ->
+                    observeVocabulary(criteria.sort, criteria.levels, criteria.query)
+                        // Las palabras del idioma nuevo no se llegan a ver con la búsqueda del anterior.
+                        .filter { snapshot ->
+                            val isSameLanguage = criteria.searchLanguage == null || criteria.searchLanguage == snapshot.languageCode
+                            if (!isSameLanguage) closeSearch()
+                            isSameLanguage
+                        }
+                        // Todo junto: el orden, los chips y la búsqueda abierta nunca van por delante de la lista.
+                        .map { it.toUiState(criteria) }
                         // El error ya está informado: se avisa y se conserva lo que se veía.
                         .catch { errorMessage.value = VocabularyError.UNEXPECTED }
                         // `catch` deja pasar el error si llega mientras `combine` tiene la emisión en espera: así nunca espera.
@@ -165,7 +191,9 @@ class VocabularyViewModel
             when (event) {
                 is VocabularyEvent.SortSelected -> savedState[SORT] = event.sort
                 is VocabularyEvent.LevelToggled -> toggle(event.level)
-                VocabularyEvent.ClearFiltersClicked -> savedState[LEVEL_FILTER] = ArrayList<MasteryLevel>()
+                VocabularyEvent.SearchOpened -> savedState[SEARCH_LANGUAGE] = uiState.value.language?.code
+                VocabularyEvent.SearchClosed -> closeSearch()
+                VocabularyEvent.ClearFiltersClicked -> clearFilters()
                 is VocabularyEvent.WordSwiped -> write { deleteWord(event.id) }
                 VocabularyEvent.UndoDeletionClicked -> write { undoDeletions() }
                 VocabularyEvent.DeletionSnackbarDismissed -> confirm()
@@ -175,6 +203,16 @@ class VocabularyViewModel
         private fun toggle(level: MasteryLevel) {
             val levels = levelFilter.value
             savedState[LEVEL_FILTER] = ArrayList(if (level in levels) levels - level else levels + level)
+        }
+
+        private fun clearFilters() {
+            savedState[LEVEL_FILTER] = ArrayList<MasteryLevel>()
+            searchField.clearText()
+        }
+
+        private fun closeSearch() {
+            savedState[SEARCH_LANGUAGE] = null
+            searchField.clearText()
         }
 
         private fun write(action: suspend () -> WriteResult) {
@@ -188,20 +226,27 @@ class VocabularyViewModel
 
         private fun lastState() = uiState.value
 
-        private fun VocabularySnapshot.toUiState(
-            sort: WordSort,
-            levels: ImmutableSet<MasteryLevel>,
-        ) = VocabularyUiState(
-            language = languageUi(languageCode, interfaceLocale.get()),
-            content =
-                when {
-                    totalCount == 0 -> VocabularyContent.Empty
-                    words.isEmpty() -> VocabularyContent.NoResults
-                    else -> VocabularyContent.Words(words.map { it.toItem() }.toImmutableList())
-                },
-            sort = sort,
-            levelFilter = levels,
-        )
+        private fun VocabularySnapshot.toUiState(criteria: Criteria) =
+            VocabularyUiState(
+                language = languageUi(languageCode, interfaceLocale.get()),
+                content =
+                    when {
+                        totalCount == 0 -> VocabularyContent.Empty
+                        words.isEmpty() -> VocabularyContent.NoResults
+                        else -> VocabularyContent.Words(words.map { it.toItem() }.toImmutableList())
+                    },
+                sort = criteria.sort,
+                levelFilter = criteria.levels,
+                isSearchOpen = criteria.searchLanguage != null,
+            )
 
         private fun Word.toItem() = WordItemUi(id, term, translation, partOfSpeech, srs.masteryLevel(srsConfig))
+
+        /** Lo que decide qué palabras se ven y en qué orden. */
+        private data class Criteria(
+            val sort: WordSort,
+            val levels: ImmutableSet<MasteryLevel>,
+            val searchLanguage: String?,
+            val query: String,
+        )
     }

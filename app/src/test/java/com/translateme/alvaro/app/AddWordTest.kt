@@ -120,8 +120,9 @@ internal fun vocabularyViewModel(
     words: VocabularyRepository,
     reporter: ErrorReporter,
     models: ModelRepository = FakeModelRepository(),
+    savedState: SavedStateHandle = SavedStateHandle(),
 ) = VocabularyViewModel(
-    ObserveVocabulary(accounts, languages, words, SrsConfig(), reporter),
+    ObserveVocabulary(accounts, languages, words, { Locale.forLanguageTag("es") }, SrsConfig(), reporter),
     ObserveActiveLanguage(accounts, languages, reporter),
     ObserveModelStatus(models, { Locale.forLanguageTag("es") }, reporter),
     ObservePendingDeletionCount(accounts, words, reporter),
@@ -131,7 +132,7 @@ internal fun vocabularyViewModel(
     SrsConfig(),
     { Locale.forLanguageTag("es") },
     CoroutineScope(Dispatchers.Unconfined),
-    SavedStateHandle(),
+    savedState,
 )
 
 /** Vocabulario y el formulario de verdad, con sus ViewModels y los repositorios en memoria. */
@@ -144,7 +145,15 @@ internal class Vocabulary {
     private val reporter = FakeErrorReporter()
     private val spanish = Locale.forLanguageTag("es")
 
-    val list = vocabularyViewModel(accounts, languages, words, reporter, models)
+    private val listState = SavedStateHandle()
+    val list = vocabularyViewModel(accounts, languages, words, reporter, models, listState)
+
+    /** El de la lista tras la muerte del proceso. */
+    fun restoredList(): VocabularyViewModel {
+        val saved = SavedStateHandle.createHandle(listState.savedStateProvider().saveState(), null)
+        return vocabularyViewModel(accounts, languages, words, reporter, models, saved)
+    }
+
     private val confirmDeletions = ConfirmDeletions(accounts, words, Clock.systemUTC(), reporter)
     private val deleteWord = DeleteWord(accounts, words, Clock.systemUTC(), reporter)
     private val addWord =

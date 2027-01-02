@@ -63,6 +63,80 @@ abstract class VocabularyRepositoryContract {
         }
 
     @Test
+    fun `M2 buscar sin acentos encuentra las palabras que los llevan, por el termino o por la traduccion`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            repository.addWord("ana", word(id = "1", term = "Übung", translation = "práctica"))
+            repository.addWord("ana", word(id = "2", term = "übü"))
+            repository.addWord("ana", word(id = "3", term = "Haus"))
+
+            assertEquals(listOf("1", "2"), found("ubu"))
+            assertEquals(listOf("1"), found("pract"))
+            assertEquals(listOf("2", "3"), found("rodeo"))
+            assertEquals(emptyList<String>(), found("casa"))
+        }
+
+    @Test
+    fun `M3 los caracteres especiales de la busqueda se buscan tal cual`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            listOf("100%", "a_b", "c\\d", "axb").forEach { repository.addWord("ana", word(id = it, term = it)) }
+            repository.addWord("ana", word(id = "translation", translation = "50% más"))
+
+            assertEquals(listOf("100%", "translation"), found("%"))
+            assertEquals(listOf("a_b"), found("a_b"))
+            assertEquals(listOf("c\\d"), found("\\"))
+            assertEquals(emptyList<String>(), found("\\%"))
+        }
+
+    @Test
+    fun `cada texto se busca solo en su campo`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            repository.addWord("ana", word(id = "1", term = "Haus", translation = "casa"))
+
+            assertEquals(
+                1,
+                repository
+                    .searchWords("ana", "de", term = "haus", translation = "haus")
+                    .first()
+                    .words.size,
+            )
+            assertEquals(
+                0,
+                repository
+                    .searchWords("ana", "de", term = "casa", translation = "haus")
+                    .first()
+                    .words.size,
+            )
+        }
+
+    @Test
+    fun `M1 solo se buscan las palabras del usuario y del idioma, sin las pendientes de borrar, y se sabe cuantas hay`() =
+        runTest {
+            givenStudyLanguage("ana", "de")
+            givenStudyLanguage("ana", "fr")
+            givenStudyLanguage("luis", "de")
+            val expected = word(id = "1")
+            repository.addWord("ana", expected)
+            repository.addWord("ana", word(id = "2", term = "Haus", translation = "casa"))
+            repository.addWord("ana", word(id = "3", languageCode = "fr"))
+            repository.addWord("luis", word(id = "4"))
+            repository.addWord("ana", word(id = "5"))
+            repository.markForDeletion("ana", "5", DELETED_AT)
+
+            assertEquals(WordMatches(listOf(expected), totalCount = 2), repository.searchWords("ana", "de", "umweg", "umweg").first())
+        }
+
+    private suspend fun found(text: String) =
+        repository
+            .searchWords("ana", "de", term = text, translation = text)
+            .first()
+            .words
+            .map { it.id }
+            .sorted()
+
+    @Test
     fun `una palabra que se guarda mientras se observa la lista aparece en ella`() =
         runTest {
             givenStudyLanguage("ana", "de")
@@ -423,12 +497,13 @@ abstract class VocabularyRepositoryContract {
         languageCode: String = "de",
         term: String = "Umweg",
         partOfSpeech: PartOfSpeech? = PartOfSpeech.NOUN,
+        translation: String = "rodeo",
     ): Word =
         newWord(
             id = id,
             languageCode = languageCode,
             term = term,
-            translation = "rodeo",
+            translation = translation,
             partOfSpeech = partOfSpeech,
             translationLocale = Locale.forLanguageTag("es"),
             now = Instant.parse("2026-01-02T10:00:00Z"),

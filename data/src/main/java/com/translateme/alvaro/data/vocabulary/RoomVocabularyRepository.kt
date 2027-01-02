@@ -13,6 +13,7 @@ import com.translateme.alvaro.domain.srs.SrsState
 import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.Word
+import com.translateme.alvaro.domain.vocabulary.WordMatches
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -31,6 +32,16 @@ internal class RoomVocabularyRepository
             userId: String,
             languageCode: String,
         ): Flow<List<Word>> = wordDao.observeAll(userId, languageCode).map { words -> words.map { it.toDomain() } }
+
+        override fun searchWords(
+            userId: String,
+            languageCode: String,
+            term: String,
+            translation: String,
+        ): Flow<WordMatches> =
+            wordDao.observeAllWithMatch(userId, languageCode, containsPattern(term), containsPattern(translation)).map { words ->
+                WordMatches(words.filter { it.isMatch }.map { it.word.toDomain() }, totalCount = words.size)
+            }
 
         override suspend fun getWord(
             userId: String,
@@ -137,5 +148,11 @@ internal class RoomVocabularyRepository
         private companion object {
             /** Lo que devuelve Room por cada fila que ya existía. */
             const val NOT_INSERTED = -1L
+
+            /** Lo que tiene un significado especial en `LIKE`, con su carácter de escape. */
+            val likeSpecials = Regex("""[%_\\]""")
+
+            /** El patrón de `LIKE` de los textos que contienen [text] tal cual. */
+            fun containsPattern(text: String) = "%" + text.replace(likeSpecials) { "\\" + it.value } + "%"
         }
     }

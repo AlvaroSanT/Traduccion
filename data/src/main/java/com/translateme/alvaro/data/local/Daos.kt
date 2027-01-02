@@ -113,6 +113,23 @@ internal interface WordDao {
         languageCode: String,
     ): Flow<List<WordEntity>>
 
+    /**
+     * Las mismas que [observeAll], cada una con si coincide. Los dos patrones son de `LIKE`, con `\` como carácter de
+     * escape. Vienen todas para que las que coinciden y el total sean siempre del mismo momento.
+     */
+    @Query(
+        "SELECT *, (searchTerm LIKE :termPattern ESCAPE '\\' " +
+            "OR normalizedTranslation LIKE :translationPattern ESCAPE '\\') AS isMatch " +
+            "FROM words WHERE userId = :userId AND languageCode = :languageCode " +
+            "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
+    )
+    fun observeAllWithMatch(
+        userId: String,
+        languageCode: String,
+        termPattern: String,
+        translationPattern: String,
+    ): Flow<List<WordWithMatch>>
+
     @Query(
         "SELECT * FROM words WHERE userId = :userId AND id = :id " +
             "AND deletedAt IS NULL AND pendingDeletionAt IS NULL",
@@ -211,6 +228,11 @@ internal interface WordDao {
         sentRevision: String,
     )
 }
+
+internal data class WordWithMatch(
+    @Embedded val word: WordEntity,
+    val isMatch: Boolean,
+)
 
 internal data class WordWithLastRating(
     @Embedded val word: WordEntity,

@@ -1,5 +1,7 @@
 package com.translateme.alvaro.feature.vocabulary
 
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.SavedStateHandle
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.FakeAccountRepository
@@ -333,6 +335,98 @@ class VocabularyViewModelTest {
             assertEquals(listOf("1"), ids(viewModel))
         }
 
+    @Test
+    fun `buscar filtra en directo, y sin coincidencias no esta vacio`() =
+        runTest {
+            vocabulary.addWord("guest", word("1", term = "Übung"))
+            vocabulary.addWord("guest", word("2", term = "Haus"))
+            val viewModel = collected(viewModel())
+
+            send(viewModel, VocabularyEvent.SearchOpened)
+            assertEquals(true, viewModel.uiState.value.isSearchOpen)
+            assertEquals(listOf("1", "2"), ids(viewModel))
+
+            search(viewModel, "ubu")
+            assertEquals(listOf("1"), ids(viewModel))
+            search(viewModel, "ubux")
+            assertEquals(VocabularyContent.NoResults, viewModel.uiState.value.content)
+            search(viewModel, "")
+            assertEquals(listOf("1", "2"), ids(viewModel))
+            assertEquals(true, viewModel.uiState.value.isSearchOpen)
+        }
+
+    @Test
+    fun `la busqueda y el filtro se cumplen a la vez, y Quitar filtros vacia los dos`() =
+        runTest {
+            givenOneWordPerLevel()
+            vocabulary.addWord("guest", word("Übung", term = "Übung"))
+            val viewModel = collected(viewModel())
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+            send(viewModel, VocabularyEvent.SearchOpened)
+            search(viewModel, "umw")
+            assertEquals(listOf("NEW"), ids(viewModel))
+
+            search(viewModel, "haus")
+            assertEquals(VocabularyContent.NoResults, viewModel.uiState.value.content)
+            send(viewModel, VocabularyEvent.ClearFiltersClicked)
+
+            assertEquals("", viewModel.searchField.text.toString())
+            assertEquals(persistentSetOf<MasteryLevel>(), viewModel.uiState.value.levelFilter)
+            assertEquals(5, ids(viewModel).size)
+        }
+
+    @Test
+    fun `cerrar la busqueda la vacia y mantiene el filtro`() =
+        runTest {
+            givenOneWordPerLevel()
+            val viewModel = collected(viewModel())
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+            send(viewModel, VocabularyEvent.SearchOpened)
+            search(viewModel, "haus")
+            assertEquals(VocabularyContent.NoResults, viewModel.uiState.value.content)
+
+            send(viewModel, VocabularyEvent.SearchClosed)
+
+            assertEquals(false, viewModel.uiState.value.isSearchOpen)
+            assertEquals("", viewModel.searchField.text.toString())
+            assertEquals(listOf("NEW"), ids(viewModel))
+        }
+
+    @Test
+    fun `al cambiar de idioma la busqueda se vacia, sin que se vean las palabras nuevas con ella`() =
+        runTest {
+            vocabulary.addWord("guest", word("de"))
+            vocabulary.addWord("guest", word("fr", term = "mot", languageCode = "fr"))
+            val viewModel = collected(viewModel())
+            send(viewModel, VocabularyEvent.SortSelected(WordSort.ALPHABETICAL))
+            send(viewModel, VocabularyEvent.LevelToggled(MasteryLevel.NEW))
+            send(viewModel, VocabularyEvent.SearchOpened)
+            search(viewModel, "umweg")
+            val seen = mutableListOf<VocabularyUiState>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect(seen::add) }
+
+            languages.selectLanguage("guest", "fr", Instant.EPOCH)
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            val state = viewModel.uiState.value
+            assertEquals(listOf("fr"), ids(viewModel))
+            assertEquals(false, state.isSearchOpen)
+            assertEquals("", viewModel.searchField.text.toString())
+            assertEquals(WordSort.ALPHABETICAL to setOf(MasteryLevel.NEW), state.sort to state.levelFilter.toSet())
+            assertEquals(emptyList<VocabularyUiState>(), seen.filter { it.language?.code == "fr" && it.isSearchOpen })
+        }
+
+    private fun TestScope.search(
+        viewModel: VocabularyViewModel,
+        text: String,
+    ) {
+        viewModel.searchField.setTextAndPlaceCursorAtEnd(text)
+        // En la app lo hace Compose.
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+    }
+
     private suspend fun givenOneWordPerLevel() =
         listOf(
             MasteryLevel.NEW to newSrs,
@@ -351,6 +445,7 @@ class VocabularyViewModelTest {
         event: VocabularyEvent,
     ) {
         viewModel.onEvent(event)
+        Snapshot.sendApplyNotifications()
         runCurrent()
     }
 
@@ -410,7 +505,7 @@ class VocabularyViewModelTest {
         interfaceLanguage: String = "es",
         savedState: SavedStateHandle = SavedStateHandle(),
     ) = VocabularyViewModel(
-        ObserveVocabulary(accounts, languages, repository, srsConfig, FakeErrorReporter()),
+        ObserveVocabulary(accounts, languages, repository, { Locale.forLanguageTag("es") }, srsConfig, FakeErrorReporter()),
         ObserveActiveLanguage(accounts, languages, FakeErrorReporter()),
         ObserveModelStatus(models, { Locale.forLanguageTag("es") }, FakeErrorReporter()),
         ObservePendingDeletionCount(accounts, repository, FakeErrorReporter()),

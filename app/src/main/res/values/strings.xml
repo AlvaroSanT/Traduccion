@@ -30,6 +30,8 @@
 
     <string name="vocabulary_empty">You don\'t have any words in %1$s yet</string>
     <string name="vocabulary_add">Add</string>
+    <string name="vocabulary_search">Search</string>
+    <string name="vocabulary_search_field">Search words</string>
     <string name="vocabulary_sort">Sort</string>
     <string name="word_sort_recent">Recent</string>
     <string name="word_sort_alphabetical">Alphabetical</string>

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
@@ -38,7 +37,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.translateme.alvaro.R
@@ -121,7 +122,7 @@ fun MainNavigationArea(content: @Composable () -> Unit) {
             val placeable = measurable.measure(constraints.offset(-width, -height))
             layout(placeable.width + width, placeable.height + height) { placeable.placeRelative(width, 0) }
         }
-    Box(gap.consumeWindowInsets(navigationInsets(isBar)), propagateMinConstraints = true) { content() }
+    Box(gap.consumeWindowInsets(navigationInsets(state, isBar)), propagateMinConstraints = true) { content() }
 }
 
 /** Por defecto, Material pondría una barra inferior con poco alto (screens §2). */
@@ -176,14 +177,38 @@ private fun AppNavigationRail(
 private fun railArrangement(layout: AppLayout): Arrangement.Vertical =
     if (layout == AppLayout.MEDIUM) Arrangement.spacedBy(RailItemSpacing, Alignment.CenterVertically) else Arrangement.SpaceEvenly
 
-/** Los que ya ocupa la navegación: el contenido no los vuelve a dejar. */
+/**
+ * Los que ya ocupa la navegación: el contenido no los vuelve a dejar. Con la barra son todo su alto, y no solo el del
+ * sistema, porque el teclado también la tapa.
+ */
 @Composable
-private fun navigationInsets(isBar: Boolean): WindowInsets =
+private fun navigationInsets(
+    state: MainNavigationState,
+    isBar: Boolean,
+): WindowInsets =
     if (isBar) {
-        NavigationBarDefaults.windowInsets.only(WindowInsetsSides.Bottom)
+        remember(state) { BarInsets(state) }
     } else {
         NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
     }
+
+private class BarInsets(
+    private val state: MainNavigationState,
+) : WindowInsets {
+    override fun getLeft(
+        density: Density,
+        layoutDirection: LayoutDirection,
+    ) = 0
+
+    override fun getTop(density: Density) = 0
+
+    override fun getRight(
+        density: Density,
+        layoutDirection: LayoutDirection,
+    ) = 0
+
+    override fun getBottom(density: Density) = state.size.height
+}
 
 @Composable
 private fun NavigationIcon(
