@@ -15,6 +15,7 @@ import com.translateme.alvaro.domain.sync.FakeUploadScheduler
 import com.translateme.alvaro.domain.vocabulary.ConfirmDeletions
 import com.translateme.alvaro.domain.vocabulary.FakeVocabularyRepository
 import com.translateme.alvaro.domain.vocabulary.newWord
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -102,7 +103,14 @@ class AppViewModelTest {
     @Test
     fun `si falla la lectura de la sesion se informa y se conserva lo que se veia`() =
         runTest {
-            assertEquals(AppUiState.Ready, collected(viewModel(FailingRepository(repository.googleSession))).uiState.value)
+            val failing = FailingRepository(repository.googleSession)
+            val viewModel = collected(viewModel(failing))
+            assertEquals(AppUiState.Ready, viewModel.uiState.value)
+            assertEquals(0, reporter.reported.size)
+
+            failing.failure.complete(Unit)
+
+            assertEquals(AppUiState.Ready, viewModel.uiState.value)
             assertEquals(1, reporter.reported.size)
         }
 
@@ -158,13 +166,16 @@ class AppViewModelTest {
     }
 }
 
-/** Emite [sessions] y después falla. */
+/** Emite [sessions] y falla al completar [failure], o enseguida si no hay ninguna. */
 private class FailingRepository(
     private vararg val sessions: Session,
 ) : AccountRepository {
+    val failure = CompletableDeferred<Unit>()
+
     override fun observeSession(): Flow<Session?> =
         flow {
             sessions.forEach { emit(it) }
+            if (sessions.isNotEmpty()) failure.await()
             throw IllegalStateException()
         }
 

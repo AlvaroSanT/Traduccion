@@ -8,10 +8,10 @@ import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import java.time.Clock
 import javax.inject.Inject
@@ -45,17 +45,24 @@ class ObserveAppState
         /** Al volver a entrar, la cuenta se consulta otra vez. */
         private fun observeSignedOut(): Flow<AppState> = flowOf(AppState.SignedOut).onStart { emptyAccount.set(null) }
 
+        @OptIn(ExperimentalCoroutinesApi::class)
         private fun observeSignedIn(session: Session): Flow<AppState> =
-            combine(languages.observeActiveLanguage(session.userId), emptyAccount.userId) { language, emptyAccountId ->
-                when {
-                    language != null -> AppState.Ready
-                    session.isGuest || session.userId == emptyAccountId -> AppState.NeedsLanguage
-                    else -> AppState.PreparingAccount
+            languages
+                .observeActiveLanguage(session.userId)
+                .flatMapLatest { language ->
+                    when {
+                        language != null -> flowOf(AppState.Ready)
+                        session.isGuest -> flowOf(AppState.NeedsLanguage)
+                        else -> observeWithoutLanguage(session.userId)
+                    }
+                }.onStart {
+                    completePendingDeletions(session.userId)
+                    retryUpload(session.userId)
                 }
-            }.onStart {
-                completePendingDeletions(session.userId)
-                retryUpload(session.userId)
-            }
+
+        /** Solo elige idioma si el servidor ha confirmado que la cuenta no tiene ninguno. */
+        private fun observeWithoutLanguage(userId: String): Flow<AppState> =
+            emptyAccount.userId.map { if (it == userId) AppState.NeedsLanguage else AppState.PreparingAccount }
 
         /** Si falla se informa y la app se abre igual: las palabras siguen ocultas y se intentará en el próximo arranque. */
         private suspend fun completePendingDeletions(userId: String) {
