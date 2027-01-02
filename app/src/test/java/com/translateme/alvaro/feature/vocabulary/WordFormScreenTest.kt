@@ -109,14 +109,14 @@ class WordFormScreenTest {
     }
 
     @Test
-    fun `Hecho en el termino traduce ya, pero al editar el teclado sigue diciendo Siguiente`() {
+    fun `Hecho en el termino traduce ya y pasa a la traduccion, tambien al editar`() {
         show()
-        field("Término").assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done)).performImeAction()
-        assertEquals(listOf<WordFormEvent>(WordFormEvent.TermImeDone), events)
-
-        state = WordFormUiState(isEditing = true)
-        field("Término").assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Next)).performImeAction()
-        assertEquals(1, events.size)
+        listOf(false, true).forEachIndexed { index, isEditing ->
+            state = WordFormUiState(isEditing = isEditing)
+            field("Término").assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done)).performImeAction()
+            assertEquals(List(index + 1) { WordFormEvent.TermImeDone }, events)
+            field("Traducción").assertIsFocused()
+        }
     }
 
     @Test

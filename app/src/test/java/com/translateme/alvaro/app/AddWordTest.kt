@@ -634,6 +634,28 @@ class WordFormProcessDeathTest {
         settle()
     }
 
+    @Test
+    fun `al editar, si se habia elegido una candidata, al volver se pide otra vez y se conserva`() {
+        val first = Robolectric.buildActivity(AddWordActivity::class.java, Intent().putExtra(EDIT, true)).setup()
+        settle()
+        first
+            .get()
+            .vocabulary.translator.answer = { HOUSE }
+        val original = first.get().form
+        original.termField.setTextAndPlaceCursorAtEnd("Haus")
+        settle()
+        original.onEvent(WordFormEvent.CandidateSelected(1))
+        settle()
+        val second = killAndRestore(first) { vocabulary.translator.answer = { HOUSE } }
+
+        val restored = second.get().form
+        assertNotSame(original, restored)
+        assertEquals(1, (restored.uiState.value.suggestions as SuggestionsUi.Candidates).selectedIndex)
+        assertEquals("hogar", restored.translationField.text.toString())
+        second.pause().stop().destroy()
+        settle()
+    }
+
     private fun killAndRestore(
         first: ActivityController<AddWordActivity>,
         prepare: AddWordActivity.() -> Unit = {},

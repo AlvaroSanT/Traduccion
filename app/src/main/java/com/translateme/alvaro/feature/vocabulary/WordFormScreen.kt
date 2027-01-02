@@ -276,13 +276,12 @@ private fun Fields(
         label = stringResource(R.string.word_form_term),
         modifier = Modifier.focusRequester(termFocus),
         errorMessage = state.termError?.text(),
-        // Al editar no se traduce hasta US-66.
-        keyboardOptions = fieldKeyboard(if (state.isEditing) ImeAction.Next else ImeAction.Done),
+        keyboardOptions = fieldKeyboard(ImeAction.Done),
         onKeyboardAction =
             KeyboardActionHandler {
                 onEvent(WordFormEvent.TermImeDone)
                 translationFocus.requestFocus()
-            }.takeUnless { state.isEditing },
+            },
     )
     // Juntos: cerrada, la zona de sugerencias no deja hueco.
     Column {
@@ -482,6 +481,28 @@ private fun TranslatedWordFormScreenPreview() =
             ),
         term = "Umweg",
         translation = "rodeo",
+    )
+
+@ScreenPreviews
+@Composable
+private fun RetranslatedWordFormScreenPreview() =
+    Preview(
+        state =
+            WordFormUiState(
+                isEditing = true,
+                partOfSpeech = PartOfSpeech.NOUN,
+                suggestions =
+                    SuggestionsUi.Candidates(
+                        items =
+                            persistentListOf("Desvíos", "Vueltas")
+                                .map { TranslationCandidate(it, PartOfSpeech.NOUN) }
+                                .toImmutableList(),
+                        selectedIndex = null,
+                    ),
+                canSave = true,
+            ),
+        term = "Umwege",
+        translation = "Rodeo",
     )
 
 @ScreenPreviews
