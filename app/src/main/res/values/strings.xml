@@ -14,6 +14,8 @@
     <string name="login_no_connection">You need a connection to sign in</string>
     <string name="login_no_google_account">There\'s no Google account on this device</string>
     <string name="login_auth_failed">Couldn\'t sign in. Try again.</string>
+    <string name="preparing_account">Getting your account ready</string>
+    <string name="preparing_account_failed">Couldn\'t get your account ready.</string>
 
     <!-- En qué idioma está este fichero: los nombres de los idiomas se muestran en el mismo. -->
     <string name="interface_language">en</string>

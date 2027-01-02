@@ -2,9 +2,11 @@ package com.translateme.alvaro.data.di
 
 import com.translateme.alvaro.data.sync.Downloader
 import com.translateme.alvaro.data.sync.FirestoreRemoteStore
+import com.translateme.alvaro.data.sync.RemoteAccountDownloader
 import com.translateme.alvaro.data.sync.RemoteStore
 import com.translateme.alvaro.data.sync.SyncConfig
 import com.translateme.alvaro.data.sync.WorkManagerUploadScheduler
+import com.translateme.alvaro.domain.account.AccountDownloader
 import com.translateme.alvaro.domain.sync.ChangesReceiver
 import com.translateme.alvaro.domain.sync.UploadScheduler
 import dagger.Module
@@ -23,6 +25,9 @@ object SyncModule {
 
     @Provides
     internal fun provideChangesReceiver(downloader: Downloader): ChangesReceiver = downloader
+
+    @Provides
+    internal fun provideAccountDownloader(downloader: RemoteAccountDownloader): AccountDownloader = downloader
 
     @Provides
     internal fun provideRemoteStore(store: FirestoreRemoteStore): RemoteStore = store

@@ -5,6 +5,7 @@ import com.translateme.alvaro.data.local.StudyLanguageEntity
 import com.translateme.alvaro.data.local.WordEntity
 import com.translateme.alvaro.domain.vocabulary.PartOfSpeech
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Una palabra con cambios y sus repasos sin subir. */
 internal data class WordUpload(
@@ -47,6 +48,13 @@ internal data class RemoteChanges<T>(
     val changes: List<RemoteChange<T>>,
     /** Con esto ya ha llegado todo lo que había. Si no, puede faltar algo anterior a lo recibido. */
     val isUpToDate: Boolean,
+)
+
+/** Una parte de las palabras de un idioma. */
+internal data class RemotePage(
+    val words: List<RemoteWord>,
+    /** Para pedir la siguiente. `null` si es la última. */
+    val next: String?,
 )
 
 /**
@@ -94,6 +102,20 @@ internal interface RemoteStore {
         id: String,
     ): RemoteWord?
 
+    /** Todos los idiomas de la cuenta, también los que ha guardado este dispositivo. */
+    suspend fun getAllLanguages(userId: String): List<RemoteLanguage>
+
+    /** Cuándo se guardó la última palabra de la cuenta, en microsegundos. `null` si no hay ninguna. */
+    suspend fun getLastWordSyncedAt(userId: String): Long?
+
+    /** Las palabras no borradas de un idioma, de [limit] en [limit], las haya guardado quien las haya guardado. */
+    suspend fun getVocabulary(
+        userId: String,
+        languageCode: String,
+        page: String?,
+        limit: Int,
+    ): RemotePage
+
     suspend fun uploadLanguages(
         userId: String,
         deviceId: String,
@@ -105,6 +127,13 @@ internal interface RemoteStore {
         deviceId: String,
         words: List<WordUpload>,
     )
+}
+
+/** Hace una petición. Si no hay respuesta a tiempo, falla con [RemoteUnavailableException]. */
+internal suspend fun <T> SyncConfig.answer(request: suspend () -> T): T {
+    // En una lista, para distinguir una respuesta `null` de que no haya respuesta.
+    val answer = withTimeoutOrNull(responseTimeout) { listOf(request()) }
+    return (answer ?: throw RemoteUnavailableException()).single()
 }
 
 /** El servidor no acepta la petición: enviarla otra vez igual no sirve. */

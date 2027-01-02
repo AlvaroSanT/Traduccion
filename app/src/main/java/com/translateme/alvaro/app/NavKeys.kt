@@ -9,6 +9,9 @@ import kotlinx.serialization.Serializable
 data object LoginKey : NavKey
 
 @Serializable
+data object PreparingAccountKey : NavKey
+
+@Serializable
 data class LanguagePickerKey(
     val isFirstTime: Boolean,
 ) : NavKey

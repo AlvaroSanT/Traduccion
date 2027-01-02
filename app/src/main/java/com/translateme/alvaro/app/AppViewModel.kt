@@ -63,6 +63,7 @@ class AppViewModel
         private fun AppState.toUiState(): AppUiState =
             when (this) {
                 AppState.SignedOut -> AppUiState.SignedOut
+                AppState.PreparingAccount -> AppUiState.PreparingAccount
                 AppState.NeedsLanguage -> AppUiState.NeedsLanguage
                 AppState.Ready -> AppUiState.Ready
             }

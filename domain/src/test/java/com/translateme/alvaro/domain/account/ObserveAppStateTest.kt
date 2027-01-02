@@ -30,6 +30,7 @@ class ObserveAppStateTest {
     private val languages = FakeLanguageRepository()
     private val vocabulary = FakeVocabularyRepository()
     private val uploads = FakeUploadScheduler()
+    private val emptyAccount = EmptyAccount()
     private val reporter = FakeErrorReporter()
 
     @Test
@@ -50,7 +51,7 @@ class ObserveAppStateTest {
         }
 
     @Test
-    fun `una cuenta de Google sin idioma activo tambien tiene que elegirlo`() =
+    fun `una cuenta de Google sin idioma activo se prepara, y solo lo elige si se sabe que no tiene ninguno`() =
         runTest {
             val states = mutableListOf<AppState>()
             languages.selectLanguage("guest", "de", Instant.EPOCH)
@@ -58,8 +59,28 @@ class ObserveAppStateTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 observeAppState()().toList(states)
             }
+            assertEquals(listOf<AppState>(AppState.PreparingAccount), states)
 
-            assertEquals(listOf<AppState>(AppState.NeedsLanguage), states)
+            emptyAccount.set("google")
+            languages.selectLanguage("google", "de", Instant.EPOCH)
+
+            assertEquals(listOf(AppState.PreparingAccount, AppState.NeedsLanguage, AppState.Ready), states)
+        }
+
+    @Test
+    fun `al salir y volver a entrar, una cuenta sin idiomas se prepara otra vez`() =
+        runTest {
+            val states = mutableListOf<AppState>()
+            accounts.session.value = accounts.googleSession
+            emptyAccount.set("google")
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                observeAppState()().toList(states)
+            }
+
+            accounts.session.value = null
+            accounts.session.value = accounts.googleSession
+
+            assertEquals(listOf(AppState.NeedsLanguage, AppState.SignedOut, AppState.PreparingAccount), states)
         }
 
     @Test
@@ -138,7 +159,7 @@ class ObserveAppStateTest {
 
             val state = observeAppState(uploads = { throw IllegalStateException() })().first()
 
-            assertEquals(AppState.NeedsLanguage, state)
+            assertEquals(AppState.PreparingAccount, state)
             assertEquals(1, reporter.reported.size)
         }
 
@@ -153,5 +174,5 @@ class ObserveAppStateTest {
         languages: LanguageRepository = this.languages,
         vocabulary: VocabularyRepository = this.vocabulary,
         uploads: UploadScheduler = this.uploads,
-    ) = ObserveAppState(accounts, languages, vocabulary, uploads, Clock.systemUTC(), reporter)
+    ) = ObserveAppState(accounts, languages, vocabulary, uploads, emptyAccount, Clock.systemUTC(), reporter)
 }
