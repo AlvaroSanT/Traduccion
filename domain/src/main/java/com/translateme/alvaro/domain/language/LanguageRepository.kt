@@ -11,6 +11,12 @@ interface LanguageRepository {
     /** Los idiomas que ha elegido alguna vez, sin un orden concreto. */
     fun observeStudyLanguages(userId: String): Flow<List<StudyLanguage>>
 
+    /** Pasa a ser el activo uno de sus idiomas, sin que cuente como que lo ha elegido ahora. */
+    suspend fun setActiveLanguage(
+        userId: String,
+        languageCode: String,
+    )
+
     /** Pasa a ser el activo. Si no era uno de sus idiomas de estudio, lo crea. */
     suspend fun selectLanguage(
         userId: String,

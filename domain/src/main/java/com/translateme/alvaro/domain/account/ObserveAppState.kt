@@ -8,10 +8,10 @@ import com.translateme.alvaro.domain.sync.UploadScheduler
 import com.translateme.alvaro.domain.vocabulary.VocabularyRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import java.time.Clock
 import javax.inject.Inject
@@ -23,6 +23,7 @@ class ObserveAppState
         private val languages: LanguageRepository,
         private val vocabulary: VocabularyRepository,
         private val uploads: UploadScheduler,
+        private val emptyAccount: EmptyAccount,
         private val clock: Clock,
         private val errorReporter: ErrorReporter,
     ) {
@@ -37,19 +38,24 @@ class ObserveAppState
         operator fun invoke(): Flow<AppState> =
             accounts
                 .observeSession()
-                .flatMapLatest { session -> if (session == null) flowOf(AppState.SignedOut) else observeSignedIn(session) }
+                .flatMapLatest { session -> if (session == null) observeSignedOut() else observeSignedIn(session) }
                 .distinctUntilChanged()
                 .reportUnexpected(errorReporter)
 
-        // Provisional: hasta que se prepare la cuenta (US-22), una de Google también pasa a elegir idioma.
+        /** Al volver a entrar, la cuenta se consulta otra vez. */
+        private fun observeSignedOut(): Flow<AppState> = flowOf(AppState.SignedOut)
+
         private fun observeSignedIn(session: Session): Flow<AppState> =
-            languages
-                .observeActiveLanguage(session.userId)
-                .map { if (it == null) AppState.NeedsLanguage else AppState.Ready }
-                .onStart {
-                    completePendingDeletions(session.userId)
-                    retryUpload(session.userId)
+            combine(languages.observeActiveLanguage(session.userId), emptyAccount.userId) { language, emptyAccountId ->
+                when {
+                    language != null -> AppState.Ready
+                    session.isGuest || session.userId == emptyAccountId -> AppState.NeedsLanguage
+                    else -> AppState.NeedsLanguage
                 }
+            }.onStart {
+                completePendingDeletions(session.userId)
+                retryUpload(session.userId)
+            }
 
         /** Si falla se informa y la app se abre igual: las palabras siguen ocultas y se intentará en el próximo arranque. */
         private suspend fun completePendingDeletions(userId: String) {

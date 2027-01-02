@@ -1,6 +1,7 @@
 package com.translateme.alvaro.data.sync
 
 import com.google.firebase.firestore.DocumentChange
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreException.Code
@@ -58,6 +59,42 @@ internal class FirestoreRemoteStore
         ): RemoteWord? {
             val document = request(permanent) { firestore.document("${words(userId)}/$id").get(Source.SERVER).await() }
             return document.data?.let { fields -> readOrReport { remoteWord(id, fields) } }
+        }
+
+        override suspend fun getAllLanguages(userId: String): List<RemoteLanguage> =
+            request(permanent) { firestore.collection(languages(userId)).get(Source.SERVER).await() }
+                .mapNotNull { document -> readOrReport { remoteLanguage(document.id, document.data) } }
+
+        override suspend fun getLastWordSyncedAt(userId: String): Long? {
+            val last =
+                firestore
+                    .collection(words(userId))
+                    .orderBy(SYNCED_AT, Query.Direction.DESCENDING)
+                    .limit(1)
+            return request(permanent) { last.get(Source.SERVER).await() }.firstOrNull()?.getTimestamp(SYNCED_AT)?.toMicros()
+        }
+
+        /** Por identificador: con las dos igualdades, basta con los índices simples. */
+        override suspend fun getVocabulary(
+            userId: String,
+            languageCode: String,
+            page: String?,
+            limit: Int,
+        ): RemotePage {
+            val first =
+                firestore
+                    .collection(words(userId))
+                    .whereEqualTo("languageCode", languageCode)
+                    .whereEqualTo("deletedAt", null)
+                    .orderBy(FieldPath.documentId())
+                    .limit(limit.toLong())
+            val query = if (page == null) first else first.startAfter(page)
+            val documents = request(permanent) { query.get(Source.SERVER).await() }.documents
+            return RemotePage(
+                words = documents.mapNotNull { document -> readOrReport { remoteWord(document.id, checkNotNull(document.data)) } },
+                // Cuentan también los que no se entienden: si no, parecería la última.
+                next = documents.lastOrNull()?.id?.takeIf { documents.size == limit },
+            )
         }
 
         private fun languages(userId: String) = "users/$userId/languages"

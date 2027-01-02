@@ -11,11 +11,16 @@ import androidx.navigation3.ui.NavDisplay
 import com.translateme.alvaro.feature.language.LanguagePickerRoute
 import com.translateme.alvaro.feature.language.LanguagePickerViewModel
 import com.translateme.alvaro.feature.login.LoginRoute
+import com.translateme.alvaro.feature.login.PreparingAccountRoute
 import com.translateme.alvaro.ui.components.ProvideAppLayout
 
 /** La pila sin sesión. */
 @Composable
 fun LoginNavigation(entryProvider: (NavKey) -> NavEntry<NavKey> = ::loginEntry) = SingleScreenNavigation(LoginKey, entryProvider)
+
+/** La pila mientras se prepara una cuenta de Google. */
+@Composable
+fun PreparingAccountNavigation() = SingleScreenNavigation(PreparingAccountKey, ::preparingAccountEntry)
 
 /** La pila con sesión y sin idioma activo. */
 @Composable
@@ -40,6 +45,8 @@ private fun SingleScreenNavigation(
 }
 
 private fun loginEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) { LoginRoute(hiltViewModel()) }
+
+private fun preparingAccountEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) { PreparingAccountRoute(hiltViewModel()) }
 
 private fun firstLanguageEntry(key: NavKey): NavEntry<NavKey> =
     NavEntry(key) {

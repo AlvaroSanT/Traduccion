@@ -29,6 +29,11 @@ class FakeLanguageRepository : LanguageRepository {
             counts[userId].orEmpty().map { (code, count) -> StudyLanguage(code, count, isActive = code == active) }
         }
 
+    override suspend fun setActiveLanguage(
+        userId: String,
+        languageCode: String,
+    ) = active.update { it + (userId to languageCode) }
+
     override suspend fun selectLanguage(
         userId: String,
         languageCode: String,

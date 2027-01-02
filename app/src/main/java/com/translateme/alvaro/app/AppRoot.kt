@@ -16,7 +16,8 @@ fun AppRoot(
 
         AppUiState.NeedsLanguage -> FirstLanguageNavigation()
 
-        // La pila de PreparingAccount llega con su pantalla: US-22.
-        AppUiState.Loading, AppUiState.PreparingAccount -> Unit
+        AppUiState.PreparingAccount -> PreparingAccountNavigation()
+
+        AppUiState.Loading -> Unit
     }
 }

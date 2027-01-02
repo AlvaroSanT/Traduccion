@@ -31,15 +31,16 @@ internal class RemoteChangeMerger
         private val deviceLocale: DeviceLocale,
         private val idGenerator: IdGenerator,
     ) {
-        /** Quedan la elección más reciente y el alta más antigua. */
+        /** Quedan la elección más reciente y el alta más antigua. [isDownloaded] es para un idioma que aquí no estaba. */
         suspend fun merge(
             userId: String,
             remote: RemoteLanguage,
+            isDownloaded: Boolean = true,
         ): Boolean {
             val dao = database.studyLanguageDao()
             val local = dao.get(userId, remote.languageCode)
             if (local == null) {
-                dao.insert(downloadedLanguage(userId, remote))
+                dao.insert(downloadedLanguage(userId, remote).copy(isDownloaded = isDownloaded))
                 return false
             }
             val addedAt = minOf(local.addedAt, remote.addedAt)

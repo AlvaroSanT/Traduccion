@@ -67,6 +67,23 @@ internal interface StudyLanguageDao {
     @Query("SELECT * FROM study_languages WHERE userId = :userId")
     fun observeAll(userId: String): Flow<List<StudyLanguageEntity>>
 
+    /** Los códigos de sus idiomas, primero el último que eligió. */
+    @Query("SELECT languageCode FROM study_languages WHERE userId = :userId ORDER BY updatedAt DESC, languageCode")
+    suspend fun getCodesByLastSelected(userId: String): List<String>
+
+    @Query("SELECT COUNT(*) FROM study_languages WHERE userId = :userId AND isDownloaded = 1")
+    suspend fun countDownloaded(userId: String): Int
+
+    /** Los códigos de los idiomas cuyo vocabulario falta por bajar, primero el último que eligió. */
+    @Query("SELECT languageCode FROM study_languages WHERE userId = :userId AND isDownloaded = 0 ORDER BY updatedAt DESC, languageCode")
+    suspend fun getNotDownloaded(userId: String): List<String>
+
+    @Query("UPDATE study_languages SET isDownloaded = 1 WHERE userId = :userId AND languageCode = :languageCode")
+    suspend fun markDownloaded(
+        userId: String,
+        languageCode: String,
+    )
+
     @Query("SELECT * FROM study_languages WHERE userId = :userId AND isDirty = 1")
     suspend fun getDirty(userId: String): List<StudyLanguageEntity>
 

@@ -59,10 +59,17 @@ internal class RoomLanguageRepository
                 StudyLanguageEntity(userId, languageCode, addedAt = millis, updatedAt = millis, isDirty = true, isDownloaded = true),
             )
             studyLanguageDao.markSelected(userId, languageCode, millis)
+            setActiveLanguage(userId, languageCode)
+            uploads.schedule(userId)
+        }
+
+        override suspend fun setActiveLanguage(
+            userId: String,
+            languageCode: String,
+        ) {
             preferences.edit {
                 it[activeUserKey] = userId
                 it[activeLanguageKey] = languageCode
             }
-            uploads.schedule(userId)
         }
     }

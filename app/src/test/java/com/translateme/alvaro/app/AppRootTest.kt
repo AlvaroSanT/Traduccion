@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -72,6 +73,22 @@ class AppRootTest {
 
         compose.onNodeWithText("¿Qué idioma estás aprendiendo?").assertDoesNotExist()
         compose.onNode(hasText("Vocabulario") and isSelected()).assertIsDisplayed()
+
+        Espresso.pressBackUnconditionally()
+
+        assertTrue(activity.isFinishing)
+    }
+
+    /** Aquí no hay sesión, así que la preparación falla sin llamar a nadie. */
+    @Test
+    fun `mientras se prepara la cuenta no se ve nada mas, y atras sale de la app`() {
+        val activity = compose.activity
+        state = AppUiState.PreparingAccount
+        compose.runOnUiThread { activity.setContent { AppTheme { AppRoot(state, activity.userMessages, onVocabularyLeft = {}) } } }
+
+        compose.waitUntil(timeoutMillis = 10_000) { compose.onAllNodesWithText("Reintentar").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Vocabulario").assertDoesNotExist()
+        compose.onNodeWithText("Continuar con Google").assertDoesNotExist()
 
         Espresso.pressBackUnconditionally()
 

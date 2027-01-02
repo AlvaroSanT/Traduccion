@@ -77,6 +77,19 @@ class RoomLanguageRepositoryTest {
         }
 
     @Test
+    fun `activar un idioma de la cuenta no cuenta como elegirlo ahora`() =
+        runTest {
+            val downloaded = language("de", addedAt = 1, updatedAt = 1).copy(isDirty = false)
+            database.studyLanguageDao().insert(downloaded)
+
+            repository.setActiveLanguage("ana", "de")
+
+            assertEquals("de", repository.observeActiveLanguage("ana").first())
+            assertEquals(listOf(downloaded), saved("ana"))
+            assertEquals(emptyList<String>(), uploads.scheduled)
+        }
+
+    @Test
     fun `M1 el idioma activo de un usuario no vale para otro`() =
         runTest {
             database.studyLanguageDao().insert(language("de", addedAt = 1, updatedAt = 1).copy(userId = "luis"))

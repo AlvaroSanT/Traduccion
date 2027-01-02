@@ -13,7 +13,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -101,8 +100,8 @@ internal class Uploader
         /** Combina en Room todo lo que han cambiado otros dispositivos, junto con su cursor. */
         private suspend fun downloadChanges(userId: String) {
             val state = database.syncState(userId, idGenerator)
-            val languages = answer { remoteStore.getLanguages(userId, state.deviceId, state.languagesCursor) }
-            val words = answer { remoteStore.getWords(userId, state.deviceId, state.wordsCursor) }
+            val languages = config.answer { remoteStore.getLanguages(userId, state.deviceId, state.languagesCursor) }
+            val words = config.answer { remoteStore.getWords(userId, state.deviceId, state.wordsCursor) }
             database.withWriteTransaction {
                 languages.forEach { merger.merge(userId, it.document) }
                 words.forEach { merger.merge(userId, it.document) }
@@ -116,7 +115,7 @@ internal class Uploader
             userId: String,
             id: String,
         ) {
-            val word = answer { remoteStore.getWord(userId, id) } ?: return
+            val word = config.answer { remoteStore.getWord(userId, id) } ?: return
             database.withWriteTransaction { merger.merge(userId, word) }
         }
 
@@ -177,18 +176,12 @@ internal class Uploader
             return try {
                 // Lo que ya ha salido hay que apuntarlo aunque el trabajo se cancele entretanto.
                 withContext(NonCancellable) {
-                    answer(request)
+                    config.answer(request)
                     database.withWriteTransaction { confirm() }
                 }
                 null
             } catch (rejection: RequestRejectedException) {
                 rejection
             }
-        }
-
-        private suspend fun <T> answer(request: suspend () -> T): T {
-            // En una lista, para distinguir una respuesta `null` de que no haya respuesta.
-            val answer = withTimeoutOrNull(config.responseTimeout) { listOf(request()) }
-            return (answer ?: throw RemoteUnavailableException()).single()
         }
     }

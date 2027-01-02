@@ -2,6 +2,7 @@ package com.translateme.alvaro.app
 
 import com.translateme.alvaro.MainDispatcherRule
 import com.translateme.alvaro.domain.account.AccountRepository
+import com.translateme.alvaro.domain.account.EmptyAccount
 import com.translateme.alvaro.domain.account.FakeAccountRepository
 import com.translateme.alvaro.domain.account.ObserveAppState
 import com.translateme.alvaro.domain.account.Session
@@ -40,6 +41,7 @@ class AppViewModelTest {
     private val languages = FakeLanguageRepository().apply { active.value = mapOf(repository.googleSession.userId to "de") }
     private val vocabulary = FakeVocabularyRepository()
     private val models = FakeModelRepository(downloaded = setOf("en", "de", "es"))
+    private val emptyAccount = EmptyAccount()
     private val reporter = FakeErrorReporter()
     private var device = "es-ES"
 
@@ -71,6 +73,18 @@ class AppViewModelTest {
 
             languages.active.value = mapOf(repository.guestSession.userId to "de")
             assertEquals(AppUiState.Ready, viewModel.uiState.value)
+        }
+
+    @Test
+    fun `una cuenta de Google sin idioma guardado se prepara, y pasa a elegirlo si no tiene ninguno`() =
+        runTest {
+            languages.active.value = emptyMap()
+            repository.session.value = repository.googleSession
+            val viewModel = collected(viewModel())
+            assertEquals(AppUiState.PreparingAccount, viewModel.uiState.value)
+
+            emptyAccount.set(repository.googleSession.userId)
+            assertEquals(AppUiState.NeedsLanguage, viewModel.uiState.value)
         }
 
     @Test
@@ -132,7 +146,7 @@ class AppViewModelTest {
 
     private fun viewModel(accountRepository: AccountRepository = repository) =
         AppViewModel(
-            ObserveAppState(accountRepository, languages, vocabulary, FakeUploadScheduler(), Clock.systemUTC(), reporter),
+            ObserveAppState(accountRepository, languages, vocabulary, FakeUploadScheduler(), emptyAccount, Clock.systemUTC(), reporter),
             ConfirmDeletions(accountRepository, vocabulary, Clock.systemUTC(), reporter),
             DownloadMissingModels(accountRepository, languages, models, { Locale.forLanguageTag(device) }, reporter),
             CoroutineScope(UnconfinedTestDispatcher()),

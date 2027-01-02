@@ -46,6 +46,12 @@ internal class FakeRemoteStore : RemoteStore {
     /** Se llama en cada una de esas lecturas antes de contestar. */
     var beforeReading: suspend () -> Unit = {}
 
+    /** Se llama con la respuesta ya leída y sin entregar. */
+    var afterReading: suspend () -> Unit = {}
+
+    /** Los tamaños de las páginas de palabras entregadas. */
+    val pageSizes = mutableListOf<Int>()
+
     /** Si es `false`, lo que se entrega podría no ser todo lo que hay. */
     var isUpToDate = true
 
@@ -128,10 +134,32 @@ internal class FakeRemoteStore : RemoteStore {
         id: String,
     ): RemoteWord? = read { wordDocuments.value[id]?.change?.document }
 
+    override suspend fun getAllLanguages(userId: String): List<RemoteLanguage> =
+        read { languageDocuments.value.values.map { it.change.document } }
+
+    override suspend fun getLastWordSyncedAt(userId: String): Long? = read { wordDocuments.value.values.maxOfOrNull { it.change.syncedAt } }
+
+    override suspend fun getVocabulary(
+        userId: String,
+        languageCode: String,
+        page: String?,
+        limit: Int,
+    ): RemotePage =
+        read {
+            val words =
+                wordDocuments.value.values
+                    .map { it.change.document }
+                    .filter { it.languageCode == languageCode && it.deletedAt == null && it.id > page.orEmpty() }
+                    .sortedBy { it.id }
+                    .take(limit)
+            pageSizes += words.size
+            RemotePage(words, next = words.lastOrNull()?.id?.takeIf { words.size == limit })
+        }
+
     private suspend fun <T> read(answer: suspend () -> T): T {
         reads++
         beforeReading()
-        return answer()
+        return answer().also { afterReading() }
     }
 
     override suspend fun uploadLanguages(

@@ -6,6 +6,7 @@ import com.translateme.alvaro.data.di.DatabaseModule
 import com.translateme.alvaro.data.language.RoomLanguageRepository
 import com.translateme.alvaro.domain.account.AccountRepository
 import com.translateme.alvaro.domain.account.AppState
+import com.translateme.alvaro.domain.account.EmptyAccount
 import com.translateme.alvaro.domain.account.ObserveAppState
 import com.translateme.alvaro.domain.common.FakeErrorReporter
 import com.translateme.alvaro.domain.language.LanguageRepository
@@ -85,6 +86,16 @@ class KeepSessionTest {
             }
         }
 
+    @Test
+    fun `A2 una cuenta de Google que cerro la app sin idioma se prepara otra vez, tambien sin conexion`() =
+        runTest {
+            openApp(user = null) { accounts.signInWithGoogle("token") }
+
+            openApp(AuthUser("ana", isAnonymous = false), isOffline = true) {
+                assertEquals(AppState.PreparingAccount, firstState())
+            }
+        }
+
     /** [user] es el que Firebase recuerda de la vez anterior. */
     private suspend fun openApp(
         user: AuthUser?,
@@ -123,6 +134,7 @@ class KeepSessionTest {
                 languages,
                 FakeVocabularyRepository(),
                 FakeUploadScheduler(),
+                EmptyAccount(),
                 Clock.systemUTC(),
                 FakeErrorReporter(),
             )().first()
