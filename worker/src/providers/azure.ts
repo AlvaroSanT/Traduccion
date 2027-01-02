@@ -6,6 +6,10 @@ const API_URL = "https://api.cognitive.microsofttranslator.com";
 const MAX_CANDIDATES = 8;
 /** Para las dos llamadas. */
 const TIMEOUT_MS = 2500;
+/** El 403 de cuando se agota el cupo gratuito del mes. */
+const NO_QUOTA_CODE = 403001;
+/** Azure no dice cuándo se renueva: se vuelve a preguntar una vez al día. */
+const NO_QUOTA_RETRY_SECONDS = 24 * 3600;
 
 type Settings = Pick<Env, "AZURE_KEY" | "AZURE_REGION">;
 
@@ -15,10 +19,20 @@ interface DictionaryEntry {
   confidence: number;
 }
 
+class NoQuotaError extends Error {}
+
 /** Azure Translator v3.0: el diccionario si uno de los idiomas es el inglés; si no, el traductor. */
 export const azure = (settings: Settings): Provider => ({
   name: "azure",
-  translate: (request) => translate(request, settings),
+  supports: ({ from, to }) => Boolean(azureCode(from) && azureCode(to)),
+  async translate(request) {
+    try {
+      return await translate(request, settings);
+    } catch (error) {
+      if (!(error instanceof NoQuotaError)) throw error;
+      return { kind: "noQuota", retryAfterSeconds: NO_QUOTA_RETRY_SECONDS };
+    }
+  },
 });
 
 async function translate(
@@ -39,6 +53,10 @@ async function translate(
       body: JSON.stringify([{ Text: text }]),
       signal,
     });
+    if (response.status === 403) {
+      const { error } = await response.json<{ error?: { code: number } }>();
+      if (error?.code === NO_QUOTA_CODE) throw new NoQuotaError();
+    }
     if (!response.ok) throw new Error(`Azure ha respondido ${response.status}`);
     return (await response.json<{ translations: T }[]>())[0]?.translations;
   }

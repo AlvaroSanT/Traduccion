@@ -1,0 +1,3 @@
+CREATE TABLE provider_blocks (
+  provider TEXT PRIMARY KEY, until INTEGER NOT NULL
+) WITHOUT ROWID;

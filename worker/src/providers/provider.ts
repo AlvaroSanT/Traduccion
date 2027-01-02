@@ -13,10 +13,14 @@ export interface Candidate {
 export type ProviderResult =
   | { kind: "ok"; candidates: Candidate[] }
   | { kind: "empty" }
+  /** No admite el par. */
   | { kind: "unsupported" }
+  | { kind: "noQuota"; retryAfterSeconds: number }
   | { kind: "error" };
 
 export interface Provider {
   readonly name: string;
+  /** Si admite el par, sin llamar al servicio. */
+  supports(request: TranslateRequest): boolean;
   translate(request: TranslateRequest): Promise<ProviderResult>;
 }
