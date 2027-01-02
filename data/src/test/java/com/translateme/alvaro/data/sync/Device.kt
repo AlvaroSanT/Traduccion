@@ -81,9 +81,10 @@ internal class Device(
         id: String,
         wordId: String,
         at: Long,
+        rating: Rating = Rating.GOOD,
     ) = vocabulary.addReviews(
         "ana",
-        listOf(ReviewLog(id, wordId, Rating.GOOD, Instant.ofEpochMilli(at), GameMode.SURVIVAL)),
+        listOf(ReviewLog(id, wordId, rating, Instant.ofEpochMilli(at), GameMode.SURVIVAL)),
     ) { word, all ->
         scheduler.replay(word.createdAt, all)
     }
