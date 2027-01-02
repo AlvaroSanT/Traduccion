@@ -43,14 +43,14 @@ class ObserveAppState
                 .reportUnexpected(errorReporter)
 
         /** Al volver a entrar, la cuenta se consulta otra vez. */
-        private fun observeSignedOut(): Flow<AppState> = flowOf(AppState.SignedOut)
+        private fun observeSignedOut(): Flow<AppState> = flowOf(AppState.SignedOut).onStart { emptyAccount.set(null) }
 
         private fun observeSignedIn(session: Session): Flow<AppState> =
             combine(languages.observeActiveLanguage(session.userId), emptyAccount.userId) { language, emptyAccountId ->
                 when {
                     language != null -> AppState.Ready
                     session.isGuest || session.userId == emptyAccountId -> AppState.NeedsLanguage
-                    else -> AppState.NeedsLanguage
+                    else -> AppState.PreparingAccount
                 }
             }.onStart {
                 completePendingDeletions(session.userId)

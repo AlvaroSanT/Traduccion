@@ -42,6 +42,7 @@ internal class RemoteAccountDownloader
         override suspend fun downloadLanguages(userId: String): List<String>? =
             withContext(dispatcher) {
                 try {
+                    saveLanguages(userId)
                     database.studyLanguageDao().getCodesByLastSelected(userId)
                 } catch (_: RemoteUnavailableException) {
                     null
@@ -54,7 +55,7 @@ internal class RemoteAccountDownloader
         ): Boolean =
             withContext(dispatcher) {
                 try {
-                    if (languageCode in database.studyLanguageDao().getNotDownloaded(userId)) Unit
+                    if (languageCode in database.studyLanguageDao().getNotDownloaded(userId)) saveVocabulary(userId, languageCode)
                     true
                 } catch (_: RemoteUnavailableException) {
                     false
@@ -78,7 +79,7 @@ internal class RemoteAccountDownloader
         /** Baja todos los que falten. Falla con [RemoteUnavailableException] si el servidor no responde. */
         suspend fun downloadRemaining(userId: String) =
             withContext(dispatcher) {
-                database.studyLanguageDao().getNotDownloaded(userId).forEach { }
+                database.studyLanguageDao().getNotDownloaded(userId).forEach { saveVocabulary(userId, it) }
             }
 
         private suspend fun saveLanguages(userId: String) {

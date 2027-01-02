@@ -27,7 +27,7 @@ fun PreparingAccountScreen(
     onEvent: (PreparingAccountEvent) -> Unit,
 ) = Scaffold(containerColor = MaterialTheme.colorScheme.surface) { padding ->
     val modifier = Modifier.padding(padding)
-    if (state !is PreparingAccountUiState) when (state) {
+    when (state) {
         // Igual que la carga del login: se percibe una sola espera.
         PreparingAccountUiState.CheckingLanguages -> {
             FullScreenLoading(modifier)

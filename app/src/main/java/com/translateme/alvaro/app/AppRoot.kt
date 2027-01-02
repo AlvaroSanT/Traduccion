@@ -11,13 +11,9 @@ fun AppRoot(
 ) {
     when (state) {
         AppUiState.SignedOut -> LoginNavigation()
-
         AppUiState.Ready -> MainNavigation(userMessages, onVocabularyLeft = onVocabularyLeft)
-
         AppUiState.NeedsLanguage -> FirstLanguageNavigation()
-
         AppUiState.PreparingAccount -> PreparingAccountNavigation()
-
         AppUiState.Loading -> Unit
     }
 }

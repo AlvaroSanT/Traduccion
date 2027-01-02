@@ -30,6 +30,17 @@ class PrepareAccount
             userId: String,
             onDownloadStarted: () -> Unit,
         ): PrepareAccountResult {
-            return PrepareAccountResult.Failed
+            val codes = downloader.downloadLanguages(userId) ?: return PrepareAccountResult.Failed
+            val latest = codes.firstOrNull()
+            if (latest == null) {
+                emptyAccount.set(userId)
+                return PrepareAccountResult.NoLanguages
+            }
+            onDownloadStarted()
+            if (!downloader.downloadVocabulary(userId, latest)) return PrepareAccountResult.Failed
+            // Antes de que haya idioma activo: si el proceso muriera entre medias, ya nadie pediría los demás.
+            downloader.scheduleRemaining(userId)
+            languages.setActiveLanguage(userId, latest)
+            return PrepareAccountResult.Ready
         }
     }
